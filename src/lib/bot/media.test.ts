@@ -19,17 +19,18 @@ describe("pickPhotoSizes", () => {
   });
   it("mime from file_path with fallback", () => {
     expect(mimeFromFilePath("photos/file_1.jpg")).toBe("image/jpeg");
+    expect(mimeFromFilePath("photos/file_1.webp", "image/jpeg")).toBe("image/webp");
     expect(mimeFromFilePath("videos/file_2.MOV")).toBe("video/quicktime");
     expect(mimeFromFilePath("documents/file_3.bin", "video/mp4")).toBe("video/mp4");
     expect(mimeFromFilePath(undefined)).toBeNull();
   });
 });
 
-function stubApi() {
+function stubApi(photoExtension = ".jpg") {
   const downloads: string[] = [];
   const api = {
     async getFile(fileId: string) {
-      return { file_id: fileId, file_path: fileId === "v" ? "videos/file_9.mp4" : `photos/${fileId}.jpg` };
+      return { file_id: fileId, file_path: fileId === "v" ? "videos/file_9.mp4" : `photos/${fileId}${photoExtension}` };
     },
     async downloadFile(filePath: string) {
       downloads.push(filePath);
@@ -69,6 +70,19 @@ describe("saveTelegramMedia", () => {
     const r = await saveTelegramMedia(api, { ...base, photo: [sizes[2]] } as TgMessage);
     expect(downloads).toEqual(["photos/x.jpg"]);
     expect(r.images[0].data.toString()).toBe("data:photos/x.jpg");
+  });
+
+  it.each([
+    { photo: sizes, paths: ["photos/y", "photos/x"], recognition: "photos/x" },
+    { photo: [sizes[2]], paths: ["photos/x"], recognition: "photos/x" },
+  ])("uses JPEG proof and recognition bytes for extensionless photo paths $paths", async ({ photo, paths, recognition }) => {
+    const { api, downloads } = stubApi("");
+    const result = await saveTelegramMedia(api, { ...base, photo });
+    expect(downloads).toEqual(paths);
+    expect(result.proofUrls).toHaveLength(1);
+    expect(result.proofUrls[0]).toMatch(/\.jpg$/);
+    expect(await readFile(path.join(dir, path.basename(result.proofUrls[0])))).toEqual(Buffer.from(`data:${paths[0]}`));
+    expect(result.images).toEqual([{ mime: "image/jpeg", data: Buffer.from(`data:${recognition}`) }]);
   });
 
   it("marks big videos tooLarge and still uses the thumbnail", async () => {

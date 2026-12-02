@@ -51,12 +51,12 @@ export async function saveTelegramMedia(api: TelegramApi, m: TgMessage): Promise
 
   if (m.photo?.length) {
     const { proof, llm } = pickPhotoSizes(m.photo);
-    const full = await fetchFile(api, proof.file_id);
+    const full = await fetchFile(api, proof.file_id, "image/jpeg");
     if (full) {
       proofUrls.push(await saveProofBytes(full.data, full.mime));
       if (llm.file_id === proof.file_id) images.push({ mime: full.mime, data: full.data });
       else {
-        const small = await fetchFile(api, llm.file_id);
+        const small = await fetchFile(api, llm.file_id, "image/jpeg");
         images.push(small ? { mime: small.mime, data: small.data } : { mime: full.mime, data: full.data });
       }
     }
