@@ -3,7 +3,7 @@ import type { Quest } from "@/lib/db";
 
 const tx = {
   $queryRaw: vi.fn(),
-  report: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
+  report: { findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
 };
 vi.mock("@/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/db")>()),
@@ -42,14 +42,41 @@ describe("winter report submission", () => {
   });
 
   it("merges the larger outdoor total for each unit independently", async () => {
-    tx.report.findFirst.mockResolvedValue({
+    tx.report.findMany.mockResolvedValue([{
       id: "r", kind: "ACTIVITY", source: "TELEGRAM", activityTypes: ["run"],
       steps: 3000, outdoorSteps: 3000, outdoorMeters: 4000,
-    });
+    }]);
     const result = await createReport({ ...base, source: "TELEGRAM", mergeSameDayActivity: true, outdoorSteps: 5000, outdoorMeters: 3200 });
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true, hadPriorReport: true });
     expect(tx.report.update).toHaveBeenCalledWith({ where: { id: "r" }, data: { steps: 5000, outdoorSteps: 5000 } });
     expect(tx.report.create).not.toHaveBeenCalled();
+  });
+
+  it("checks for earlier reports by participant, quest and report date, excluding rejections", async () => {
+    const result = await createReport({ ...base, source: "TELEGRAM", mergeSameDayActivity: true, activityType: "run" });
+    expect(result).toMatchObject({ ok: true, hadPriorReport: false });
+    expect(tx.report.findMany).toHaveBeenCalledWith({
+      where: { userId: base.userId, questId: quest.id, date: new Date(base.date), status: { not: "REJECTED" } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+  });
+
+  it("keeps the first reaction if another save of the same message already committed", async () => {
+    tx.report.findMany.mockResolvedValue([{ kind: "ACTIVITY", linkId: "first", activityTypes: ["run"] }]);
+    const result = await createReport({ ...base, linkId: "first", mergeSameDayActivity: true, activityType: "run" });
+    expect(result).toMatchObject({ ok: true, hadPriorReport: false, created: [] });
+  });
+
+  it.each(["BINGO", "STEPS"])("counts an earlier %s when recording the first activity", async (kind) => {
+    tx.report.findMany.mockResolvedValue([{ kind, source: "WEB" }]);
+    const result = await createReport({ ...base, source: "TELEGRAM", mergeSameDayActivity: true, activityType: "run" });
+    expect(result).toMatchObject({ ok: true, hadPriorReport: true, created: [{ kind: "ACTIVITY" }] });
+  });
+
+  it("counts an earlier activity when recording a standalone bingo", async () => {
+    tx.report.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ kind: "ACTIVITY" }]);
+    const result = await createReport({ ...base, source: "TELEGRAM", mergeSameDayActivity: true, bingoKey: "birds", proofUrls: ["/uploads/birds.jpg"] });
+    expect(result).toMatchObject({ ok: true, hadPriorReport: true, created: [{ kind: "BINGO" }] });
   });
 
   it("requires bingo evidence and stores metrics once when an activity accompanies it", async () => {

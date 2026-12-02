@@ -9,14 +9,14 @@ import { prisma, Prisma, ReportKind, ReportSource, ReportStatus, TelegramLinkSta
 import { activityLabel, BINGO_KEYS, BINGO_TASKS, bingoProofKind } from "@/lib/bingo";
 import { createReport } from "@/lib/reports/create";
 import { getActiveQuest, getUserBreakdown, questDates, type Quest } from "@/lib/quest";
-import { LIMITS, REACTIONS, type BotConfig } from "./config";
+import { LIMITS, type BotConfig } from "./config";
 import { dateInTz, timeInTz } from "./dates";
 import { ExtractionSchema, decide, extractReport, hasReportMetrics, resolveDate } from "./extraction";
 import { displayName, findLinkedUser, linkSender, resolveMentions } from "./identity";
 import { buildAskKeyboard, buildSavedKeyboard } from "./keyboards";
 import type { LlmClient, RateLimiter } from "./llm";
 import { saveTelegramMedia, type LlmImage } from "./media";
-import { decideAck } from "./reactions";
+import { decideAck, reportReaction } from "./reactions";
 import { MessageSchema, isForwarded, mediaKinds, messageText, parseCommand, type TelegramApi, type TgMessage } from "./telegram-api";
 import { renderReplyAsk, renderReplyDateError, renderReplySaved } from "./text";
 
@@ -40,6 +40,7 @@ export const StoredExtractionSchema = ExtractionSchema.extend({
   savedActivityTypes: z.array(z.string()).optional(),
   savedActivityType: z.string().nullable().optional(),
   dayAlreadyActive: z.boolean().optional(),
+  hadPriorReport: z.boolean().optional(),
   bingoSaved: z.boolean().optional(),
   /** Users mentioned in the message (from entities), with the account they resolved to. */
   mentions: z.array(z.object({ ref: z.string(), name: z.string(), participant: z.boolean(), userId: z.string().nullable() })).default([]),
@@ -269,16 +270,28 @@ export async function saveFromExtraction(
   if (!stored.resolvedDate) throw new Error("no resolved date");
 
   // A run that failed after createReport (or a repeated ✅) must not file the same message twice.
-  const existing = await prisma.report.findMany({ where: { linkId: link.id }, select: { activityTypes: true, bingoKey: true } });
+  const existing = await prisma.report.findMany({
+    where: { linkId: link.id }, select: { activityTypes: true, bingoKey: true, date: true, questId: true },
+  });
   if (existing.length) {
+    let hadPriorReport = stored.hadPriorReport ?? parseStoredExtraction(link.extraction)?.hadPriorReport;
+    if (hadPriorReport === undefined) {
+      // A save interrupted after the report transaction may not have recorded its reaction yet.
+      const first = await prisma.report.findFirst({
+        where: { userId, questId: existing[0].questId, date: existing[0].date, status: { not: ReportStatus.REJECTED } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { linkId: true },
+      });
+      hadPriorReport = first !== null && first.linkId !== link.id;
+    }
     const next: StoredExtraction = {
-      ...stored,
+      ...stored, hadPriorReport,
       savedActivityTypes: [...new Set(existing.flatMap((r) => r.activityTypes))],
       bingoSaved: existing.some((r) => r.bingoKey !== null),
     };
     if (!opts.editMessageId) {
       await deps.api
-        .setMessageReaction({ chatId: link.chatId, messageId: link.messageId, emoji: REACTIONS.saved })
+        .setMessageReaction({ chatId: link.chatId, messageId: link.messageId, emoji: reportReaction(hadPriorReport) })
         .catch((e) => log(link.id, `reaction rejected (report is saved): ${errorMessage(e)}`));
     }
     await prisma.telegramLink.update({
@@ -314,6 +327,7 @@ export async function saveFromExtraction(
   }
 
   const dayAlreadyActive = res?.existingActivity?.kind === ReportKind.ACTIVITY;
+  const hadPriorReport = res?.hadPriorReport ?? false;
   const bingoOffer = decision.bingo === "offer" ? stored.bingo_key : null;
   if (!res && (opts.quiet || (!bingoOffer && !decision.bingoNeedsPhotoNote))) {
     await finish(link.id, TelegramLinkStatus.SKIPPED, "Нет подтверждённой активности или задания бинго");
@@ -321,8 +335,8 @@ export async function saveFromExtraction(
   }
 
   const ack = decideAck(
-    { dayAlreadyActive, bingoOffer: bingoOffer !== null, bingoNeedsPhoto: decision.bingoNeedsPhotoNote, videoTooLarge: stored.videoTooLarge },
-    REACTIONS,
+    { hadPriorReport, bingoOffer: bingoOffer !== null, bingoNeedsPhoto: decision.bingoNeedsPhotoNote, videoTooLarge: stored.videoTooLarge },
+    opts.quiet,
   );
 
   // The ordinary case says everything with a reaction on the author's own message; a reply is sent
@@ -330,9 +344,8 @@ export async function saveFromExtraction(
   // always edits: that message is already in the chat and would otherwise be left hanging.
   // A quiet run turns a would-be reply into the plain reaction (a bingo offer is dropped).
   let replyMessageId: number | null = null;
-  if ((ack.kind === "reaction" || opts.quiet) && !opts.editMessageId) {
-    const emoji = ack.kind === "reaction" ? ack.emoji : dayAlreadyActive ? REACTIONS.alreadyCounted : REACTIONS.saved;
-    if (ack.kind === "reply") log(link.id, "quiet retry: reply replaced by a reaction");
+  if (ack.kind === "reaction" && !opts.editMessageId) {
+    const emoji = ack.emoji;
     await deps.api
       .setMessageReaction({ chatId: link.chatId, messageId: link.messageId, emoji })
       .catch((e) => log(link.id, `reaction ${emoji} rejected (report is saved): ${errorMessage(e)}`));
@@ -351,7 +364,7 @@ export async function saveFromExtraction(
     }
   }
 
-  const next: StoredExtraction = { ...stored, savedActivityTypes: activityTypes, dayAlreadyActive, bingoSaved: bingoKey !== null };
+  const next: StoredExtraction = { ...stored, savedActivityTypes: activityTypes, dayAlreadyActive, hadPriorReport, bingoSaved: bingoKey !== null };
   const status = res ? TelegramLinkStatus.SAVED : bingoOffer ? TelegramLinkStatus.ASKED : TelegramLinkStatus.SKIPPED;
   await prisma.telegramLink.update({
     where: { id: link.id },

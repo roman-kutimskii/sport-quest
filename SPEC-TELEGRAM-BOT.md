@@ -61,8 +61,8 @@ buttons **[decided]**:
 **Reactions instead of replies.** The reply above is sent only when it carries something the author
 must act on: a bingo offer (it needs the button), a bingo that wants a photo, or a video that was
 too large. The ordinary save — activity and/or steps, nothing to decide — is acknowledged with a
-reaction on the author's own message. 👍 acknowledges a saved report and 👌 an already
-counted day. The running score appears in `/me` and
+reaction on the author's own message. ☃ acknowledges the participant's first saved report for the
+reported date and 👌 each subsequent report for that date, including steps and bingo. The running score appears in `/me` and
 the weekly digest, which also carries the site link.
 
 Group admins can restrict Telegram's reaction set. The bot logs rejected reactions and saves

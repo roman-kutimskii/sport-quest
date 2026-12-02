@@ -41,6 +41,8 @@ export type CreateReportResult =
       ok: true;
       /** Reports created by this call. */
       created: Report[];
+      /** Whether the bot's same-day lookup found any non-rejected report before this submission. */
+      hadPriorReport: boolean;
       /** Set when `mergeSameDayActivity` found an existing activity report for the day. */
       existingActivity?: Report;
     }
@@ -107,18 +109,16 @@ export async function createReport(input: CreateReportInput): Promise<CreateRepo
       if (existing.some((r) => toDateStr(r.date) === date)) return { ok: false, error: "В этот день уже есть задание бинго — по правилам только одно в день" };
     }
 
+    const priorReports = input.mergeSameDayActivity ? await tx.report.findMany({
+      where: { userId, questId: quest.id, date: dateValue, status: { not: ReportStatus.REJECTED } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }) : [];
     let existingActivity: Report | undefined;
-    if (input.mergeSameDayActivity && (hasActivity || stepsOnly)) {
-      existingActivity = (await tx.report.findFirst({
-        where: { userId, questId: quest.id, kind: ReportKind.ACTIVITY, date: dateValue, status: { not: ReportStatus.REJECTED } },
-        orderBy: { createdAt: "asc" },
-      })) ?? undefined;
+    if (hasActivity || stepsOnly) {
+      existingActivity = priorReports.find((report) => report.kind === ReportKind.ACTIVITY);
       // Steps-only on a day that already has a steps-only row: keep one row with the larger count.
       if (!existingActivity && stepsOnly) {
-        existingActivity = (await tx.report.findFirst({
-          where: { userId, questId: quest.id, kind: ReportKind.STEPS, date: dateValue, status: { not: ReportStatus.REJECTED } },
-          orderBy: { createdAt: "asc" },
-        })) ?? undefined;
+        existingActivity = priorReports.find((report) => report.kind === ReportKind.STEPS);
       }
     }
 
@@ -156,6 +156,8 @@ export async function createReport(input: CreateReportInput): Promise<CreateRepo
         },
       }));
     }
-    return { ok: true, created: out, existingActivity };
+    const first = priorReports[0];
+    const hadPriorReport = !!first && (!linkId || first.linkId !== linkId);
+    return { ok: true, created: out, existingActivity, hadPriorReport };
   });
 }

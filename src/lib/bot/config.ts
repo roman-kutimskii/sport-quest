@@ -56,7 +56,7 @@ export const THRESHOLDS = { save: 0.75, ask: 0.75, bingoExplicit: 0.75, bingoOff
  * Emoji the bot reacts with instead of replying (spec §2.1). Must come from Telegram's own reaction
  * set. If group admins restrict those reactions, the bot logs the rejection and keeps the report.
  */
-export const REACTIONS = { saved: "👍", alreadyCounted: "👌" } as const;
+export const REACTIONS = { saved: "☃", alreadyCounted: "👌" } as const;
 
 export const LIMITS = {
   llmPerMinute: 20,
