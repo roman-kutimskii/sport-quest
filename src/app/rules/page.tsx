@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { BINGO_POINTS, BINGO_TASKS } from "@/lib/bingo";
 import { NOMINATIONS } from "@/lib/nominations";
 
@@ -26,7 +25,6 @@ export default function RulesPage() {
           Добавь в отчёт скрин трекера или шагомера, морозное селфи с улицы или видеокружок из зала
           или с лыжни.
         </p>
-        <Link href="/log" className="mt-2 inline-block font-semibold text-accent-strong underline">Добавить отчёт на tl-sport.ru</Link>
       </section>
 
       <section className="card p-5">

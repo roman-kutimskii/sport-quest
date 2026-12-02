@@ -68,8 +68,16 @@ export default async function AdminPage() {
         </ul>
       </section>
 
-      <section className="card p-5">
-        <h2 className="font-bold">Участники</h2>
+      <details open className="card group p-5">
+        <summary className="cursor-pointer list-none rounded-xl focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+          <h2 className="flex items-center justify-between gap-3 font-bold">
+            Участники
+            <span className="btn-ghost !py-1.5">
+              <span className="hidden group-open:inline">Свернуть</span>
+              <span className="group-open:hidden">Развернуть</span>
+            </span>
+          </h2>
+        </summary>
         <ul className="mt-3 divide-y divide-line text-sm">
           {users.map((u) => {
             return (
@@ -85,7 +93,7 @@ export default async function AdminPage() {
             );
           })}
         </ul>
-      </section>
+      </details>
 
       <section className="card p-5">
         <h2 className="font-bold">Объединить участников</h2>

@@ -78,5 +78,15 @@ body {
 .btn-danger { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed bg-danger-soft text-danger hover:opacity-90; }
 .btn-ok { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed bg-ok-soft text-ok hover:opacity-90; }
 .input { @apply w-full rounded-xl border border-line bg-elev px-3 py-2.5 text-sm text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent/30; }
+select.input {
+  @apply min-w-0 appearance-none text-ellipsis pr-10;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23718698' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 0.75rem center;
+  background-repeat: no-repeat;
+  background-size: 1rem;
+}
+@media (forced-colors: active) {
+  select.input { appearance: auto; background-image: none; }
+}
 .label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-fgm; }
 .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold; }
