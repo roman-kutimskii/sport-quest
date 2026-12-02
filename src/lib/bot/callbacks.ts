@@ -3,8 +3,9 @@
  * answerCallbackQuery clears the spinner as soon as the (cheap) permission check is done.
  */
 import { prisma, ReportSource, TelegramLinkStatus, type TelegramLink } from "@/lib/db";
+import { bingoProofKind } from "@/lib/bingo";
 import { createReport } from "@/lib/reports/create";
-import { getActiveQuest } from "@/lib/quest";
+import { getActiveQuest, questDates } from "@/lib/quest";
 import { decide } from "./extraction";
 import { errorMessage, parseStoredExtraction, renderSavedText, savedActivities, saveFromExtraction, toJson, userScore, type Deps } from "./ingest";
 import { buildSavedKeyboard, parseCallback } from "./keyboards";
@@ -68,29 +69,42 @@ async function onUndo(deps: Deps, link: TelegramLink): Promise<void> {
 }
 
 async function onBingo(deps: Deps, link: TelegramLink): Promise<void> {
-  if (link.status !== TelegramLinkStatus.SAVED || !link.userId || !link.replyMessageId) return;
+  if (link.status !== TelegramLinkStatus.SAVED && link.status !== TelegramLinkStatus.ASKED) return;
+  if (!link.userId || !link.replyMessageId) return;
   const stored = parseStoredExtraction(link.extraction);
   if (!stored || !stored.resolvedDate || !stored.bingo_key || stored.bingoSaved) return;
   const quest = await getActiveQuest();
+  const { start, end } = questDates(quest);
+  if (stored.resolvedDate < start || stored.resolvedDate > end) return;
+  const decision = decide(stored, stored.proofUrls.map((url) => bingoProofKind(url)));
+  if (decision.bingo !== "offer") return;
   const userId = link.userId;
 
   const res = await createReport({
     userId, quest, date: stored.resolvedDate, bingoKey: stored.bingo_key, comment: stored.text, proofUrls: stored.proofUrls,
     source: ReportSource.TELEGRAM, linkId: link.id,
   });
-  const decision = decide(stored, { hasMedia: stored.hasMedia });
+  // A retried button press can find the bingo created by its previous attempt.
+  const bingoSaved = res.ok || !!(await prisma.report.findFirst({
+    where: { linkId: link.id, questId: quest.id, bingoKey: stored.bingo_key, status: { not: "REJECTED" } },
+    select: { id: true },
+  }));
   const { total, streak } = await userScore(quest, userId);
-  const next = { ...stored, bingoSaved: res.ok };
+  const next = { ...stored, bingoSaved };
   let text = renderSavedText(stored, {
     activityTypes: savedActivities(stored), total, streak, dayAlreadyActive: stored.dayAlreadyActive ?? false,
-    bingoSaved: res.ok ? stored.bingo_key : null, bingoOffer: null, bingoNeedsPhoto: decision.bingoNeedsPhotoNote,
+    bingoSaved: bingoSaved ? stored.bingo_key : null, bingoOffer: null, bingoNeedsPhoto: decision.bingoNeedsPhotoNote,
   });
-  if (!res.ok) text += `\n⚠️ Бинго не засчитано: ${res.error}`;
+  if (!bingoSaved && !res.ok) {
+    const reason = `⚠️ Бинго не засчитано: ${res.error}`;
+    text = link.status === TelegramLinkStatus.ASKED ? reason : `${text}\n${reason}`;
+  }
   await deps.api.editMessageText({
     chatId: link.chatId, messageId: link.replyMessageId, text,
     replyMarkup: buildSavedKeyboard({ linkId: link.id, userId, publicUrl: deps.cfg.publicUrl, offerBingo: false }),
   });
-  await prisma.telegramLink.update({ where: { id: link.id }, data: { extraction: toJson(next) } });
+  const status = bingoSaved || link.status === TelegramLinkStatus.SAVED ? TelegramLinkStatus.SAVED : TelegramLinkStatus.SKIPPED;
+  await prisma.telegramLink.update({ where: { id: link.id }, data: { status, extraction: toJson(next) } });
   log(`${link.id} bingo ${stored.bingo_key}: ${res.ok ? "saved" : res.error}`);
 }
 

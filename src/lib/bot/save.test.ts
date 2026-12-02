@@ -27,7 +27,7 @@ vi.mock("@/lib/reports/create", () => ({ createReport }));
 vi.mock("@/lib/quest", () => ({
   getActiveQuest: vi.fn(async () => ({ id: "q1" })),
   getUserBreakdown: vi.fn(async () => null),
-  questDates: vi.fn(() => ({ start: "2026-09-01", end: "2026-10-31", today: "2026-09-15" })),
+  questDates: vi.fn(() => ({ start: "2026-12-01", end: "2027-02-28", today: "2026-12-15" })),
 }));
 
 const { parseStoredExtraction, saveFromExtraction } = await import("./ingest");
@@ -44,7 +44,7 @@ const link = { id: "L1", chatId: "-1001", messageId: 5, threadId: null, userId: 
 const stored = parseStoredExtraction({
   is_report: true, confidence: 0.95, date: null, activity_types: ["run"], steps: null,
   bingo_key: null, bingo_explicit: false, bingo_confidence: 0, summary_ru: "бег",
-  resolvedDate: "2026-09-13", proofUrls: ["/uploads/a.jpg"], hasMedia: true, videoTooLarge: false, text: "Погодите, я только села", mentions: [],
+  resolvedDate: "2026-12-13", proofUrls: ["/uploads/a.jpg"], hasMedia: true, videoTooLarge: false, text: "Погодите, я только села", mentions: [],
 })!;
 
 describe("saveFromExtraction", () => {
@@ -67,15 +67,34 @@ describe("saveFromExtraction", () => {
     const next = await saveFromExtraction(deps, link, stored, { quiet: true });
     expect(createReport).not.toHaveBeenCalled();
     expect(next.savedActivityTypes).toEqual(["run"]);
-    expect(api.setMessageReaction).toHaveBeenCalledWith({ chatId: "-1001", messageId: 5, emoji: "🎃" });
+    expect(api.setMessageReaction).toHaveBeenCalledWith({ chatId: "-1001", messageId: 5, emoji: "👍" });
     expect(api.sendMessage).not.toHaveBeenCalled();
   });
 
   it("a quiet save reacts instead of replying, even when a reply would carry a note", async () => {
     await saveFromExtraction(deps, link, { ...stored, videoTooLarge: true }, { quiet: true });
-    expect(api.setMessageReaction).toHaveBeenCalledWith({ chatId: "-1001", messageId: 5, emoji: "🎃" });
+    expect(api.setMessageReaction).toHaveBeenCalledWith({ chatId: "-1001", messageId: 5, emoji: "👍" });
     expect(api.sendMessage).not.toHaveBeenCalled();
     expect(api.editMessageText).not.toHaveBeenCalled();
+  });
+
+  it("records a measured outdoor distance without inventing a workout", async () => {
+    await saveFromExtraction(deps, link, { ...stored, activity_types: [], outdoor_meters: 500 });
+    expect(createReport).toHaveBeenCalledWith(expect.objectContaining({ activityTypes: [], outdoorMeters: 500 }));
+  });
+
+  it("offers an inferred standalone bingo without crediting an activity", async () => {
+    await saveFromExtraction(deps, link, { ...stored, activity_types: [], bingo_key: "birds", bingo_confidence: 0.8 });
+    expect(createReport).not.toHaveBeenCalled();
+    expect(api.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringMatching(/Похоже на бинго/) }));
+    expect(linkUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "ASKED" }) }));
+  });
+
+  it("requires an actual proof attachment to save a standalone bingo", async () => {
+    await saveFromExtraction(deps, link, { ...stored, proofUrls: [], activity_types: [], bingo_key: "birds", bingo_confidence: 1, bingo_explicit: true });
+    expect(createReport).not.toHaveBeenCalled();
+    expect(api.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringMatching(/Приложи фото кормушки/) }));
+    expect(linkUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "SKIPPED" }) }));
   });
 
   it("a normal save still replies when there is something to explain", async () => {

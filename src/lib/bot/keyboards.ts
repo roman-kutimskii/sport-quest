@@ -23,7 +23,7 @@ export function parseCallback(data: string | undefined | null): { op: CallbackOp
 /** Buttons under a «Записал…» reply: optional bingo offer, then «Исправить на сайте». */
 export function buildSavedKeyboard(p: { linkId: string; userId: string; publicUrl: string; offerBingo: boolean }): InlineKeyboard {
   const rows: InlineKeyboard["inline_keyboard"] = [];
-  if (p.offerBingo) rows.push([{ text: "🍂 Да, бинго", callback_data: formatCallback("b", p.linkId) }]);
+  if (p.offerBingo) rows.push([{ text: "🎯 Да, бинго", callback_data: formatCallback("b", p.linkId) }]);
   rows.push([{ text: "✏️ Исправить на сайте", url: `${p.publicUrl.replace(/\/+$/, "")}/u/${p.userId}` }]);
   return { inline_keyboard: rows };
 }

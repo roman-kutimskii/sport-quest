@@ -1,7 +1,7 @@
 export const NOMINATIONS = [
-  { key: "pumpkinLord", emoji: "👑", title: "Повелитель Тыкв", subtitle: "чемпион по сумме баллов" },
-  { key: "frodo", emoji: "🌋", title: "Фродо Осеннего Замеса", subtitle: "пешком до Мордора: рекордсмен по шагам" },
-  { key: "bingoMaster", emoji: "🎯", title: "Мастер Бинго", subtitle: "первый закрыл все 9 заданий" },
-  { key: "ambassador", emoji: "📸", title: "Амбассадор Осени", subtitle: "самые атмосферные фото и видео" },
+  { key: "northLord", emoji: "👑", title: "Владыка Севера", subtitle: "Абсолютный чемпион по сумме Снежинок за зиму." },
+  { key: "yeti", emoji: "👣", title: "Йети: Повелитель сугробов", subtitle: "Ходок или бегун с рекордом по километрам или шагам на улице." },
+  { key: "bingoMaster", emoji: "🎯", title: "Мастер Зимнего Бинго", subtitle: "Первый участник, который закрыл все девять заданий." },
+  { key: "snowman", emoji: "⛄️", title: "Снеговик Года", subtitle: "Автора самого креативного, эпичного или смешного снеговика выбираем общим голосованием в чате." },
 ] as const;
 export type NominationKey = (typeof NOMINATIONS)[number]["key"];

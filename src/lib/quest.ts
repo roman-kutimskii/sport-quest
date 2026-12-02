@@ -1,12 +1,12 @@
 import { cache } from "react";
-import { prisma } from "@/lib/db";
+import { prisma, type Report } from "@/lib/db";
 import { computeScore, type ScoreBreakdown, type ScoringReport } from "@/lib/scoring";
 import { toDateStr, todayInTz } from "@/lib/scoring/dates";
 import { BINGO_TASKS } from "@/lib/bingo";
 
 export const getActiveQuest = cache(async () => {
   const quest = await prisma.quest.findFirst({ where: { isActive: true }, orderBy: { startDate: "desc" } });
-  if (!quest) throw new Error("No active quest. Run `npm run db:seed`.");
+  if (!quest) throw new Error("No active quest. Apply the database migrations.");
   return quest;
 });
 
@@ -20,13 +20,12 @@ export function questDates(quest: Quest) {
   };
 }
 
-type DbReport = {
-  id: string; kind: "ACTIVITY" | "BINGO" | "STEPS"; date: Date;
-  status: "PENDING" | "APPROVED" | "REJECTED"; bingoKey: string | null; steps: number | null;
-};
-
-function toScoring(r: DbReport): ScoringReport {
-  return { id: r.id, kind: r.kind, date: toDateStr(r.date), status: r.status, bingoKey: r.bingoKey, steps: r.steps };
+function toScoring(r: Report): ScoringReport {
+  return {
+    id: r.id, kind: r.kind, date: toDateStr(r.date), createdAt: r.createdAt.toISOString(),
+    status: r.status, bingoKey: r.bingoKey, steps: r.steps,
+    outdoorSteps: r.outdoorSteps, outdoorMeters: r.outdoorMeters,
+  };
 }
 
 export type LeaderboardRow = {
@@ -85,21 +84,30 @@ export const getUserBreakdown = cache(async (quest: Quest, userId: string) => {
 });
 
 export type Nominations = {
-  pumpkinLord: LeaderboardRow | null;
-  frodo: LeaderboardRow | null;
+  northLord: LeaderboardRow | null;
+  yeti: LeaderboardRow | null;
   bingoMaster: { row: LeaderboardRow; completedOn: string } | null;
 };
 
 export function computeNominations(rows: LeaderboardRow[]): Nominations {
   const byTotal = [...rows].sort((a, b) => b.score.total - a.score.total);
-  const bySteps = [...rows].sort((a, b) => b.score.totalSteps - a.score.totalSteps);
+  const maxSteps = Math.max(0, ...rows.map((r) => r.score.totalOutdoorSteps));
+  const maxMeters = Math.max(0, ...rows.map((r) => r.score.totalOutdoorMeters));
+  // The rules provide no step-to-distance conversion. Award automatically only for a clear leader.
+  const yetis = rows.filter(({ score }) =>
+    (maxSteps > 0 || maxMeters > 0) && score.totalOutdoorSteps === maxSteps && score.totalOutdoorMeters === maxMeters,
+  );
   const masters = rows
     .filter((r) => r.score.bingoCompleted.length >= BINGO_TASKS.length)
-    .map((r) => ({ row: r, completedOn: r.score.bingoCompleted.map((b) => b.date).sort().at(-1)! }))
-    .sort((a, b) => a.completedOn.localeCompare(b.completedOn));
+    .map((row) => ({
+      row,
+      completedOn: row.score.bingoCompleted.map((b) => b.date).sort().at(-1)!,
+      submittedAt: row.score.bingoCompleted.map((b) => b.createdAt ?? "").sort().at(-1)!,
+    }))
+    .sort((a, b) => a.completedOn.localeCompare(b.completedOn) || a.submittedAt.localeCompare(b.submittedAt));
   return {
-    pumpkinLord: byTotal[0]?.score.total > 0 ? byTotal[0] : null,
-    frodo: bySteps[0]?.score.totalSteps > 0 ? bySteps[0] : null,
+    northLord: byTotal[0]?.score.total > 0 ? byTotal[0] : null,
+    yeti: yetis.length === 1 ? yetis[0] : null,
     bingoMaster: masters[0] ?? null,
   };
 }

@@ -2,14 +2,14 @@
 
 import { useActionState, useState } from "react";
 import { isVideoUrl } from "@/lib/media";
-import { ACTIVITY_TYPES, BINGO_TASKS } from "@/lib/bingo";
+import { ACTIVITY_TYPES, BINGO_TASKS, bingoProofHint } from "@/lib/bingo";
 import { submitReport, type LogState } from "./actions";
 
-type Props = { min: string; max: string; today: string; doneBingo: string[]; bingoDates: string[]; activeDays: string[] };
+type Props = { min: string; max: string; doneBingo: string[]; bingoDates: string[]; activeDays: string[] };
 
-export function LogForm({ min, max, today, doneBingo, bingoDates, activeDays }: Props) {
+export function LogForm({ min, max, doneBingo, bingoDates, activeDays }: Props) {
   const [state, action, pending] = useActionState<LogState, FormData>(submitReport, undefined);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(max);
   const [bingoKey, setBingoKey] = useState("");
   const [showBingo, setShowBingo] = useState(false);
   const [activityTypes, setActivityTypes] = useState<string[]>([]);
@@ -24,24 +24,21 @@ export function LogForm({ min, max, today, doneBingo, bingoDates, activeDays }: 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="date">Дата</label>
-          <input id="date" name="date" type="date" className="input" value={date} min={min} max={max} onChange={(e) => setDate(e.target.value)} required />
-          {dayActive && <p className="mt-1 text-xs text-ok">В этот день активность уже засчитана — можно добавить бинго.</p>}
+          <input id="date" name="date" type="date" className="input" value={date} min={min} max={max} onChange={(e) => {
+            setDate(e.target.value);
+            if (bingoDates.includes(e.target.value)) setBingoKey("");
+          }} required />
+          {dayActive && <p className="mt-1 text-xs text-ok">Активность за этот день уже засчитана.</p>}
         </div>
         <div>
-          <label className="label" htmlFor="steps">Шаги (если считаешь)</label>
-          <input
-            id="steps" name="steps" inputMode="numeric" className="input" placeholder="10 000"
-            onChange={(e) => {
-              const n = Number.parseInt(e.target.value.replace(/\s/g, ""), 10);
-              if (n >= 10000 && activityTypes.length === 0) setActivityTypes(["walk"]);
-            }}
-          />
+          <label className="label" htmlFor="steps">Всего шагов за день (если считаешь)</label>
+          <input id="steps" name="steps" inputMode="numeric" className="input" placeholder="10 000" />
         </div>
       </div>
 
       {!showBingo && (
         <button type="button" onClick={() => setShowBingo(true)} className="btn-ghost w-full">
-          🎯 Добавить задание бинго (+3 🎃)
+          🎯 Добавить задание «Зимнего Бинго» (+3 ❄️)
         </button>
       )}
 
@@ -60,6 +57,7 @@ export function LogForm({ min, max, today, doneBingo, bingoDates, activeDays }: 
                 key={t.key}
                 type="button"
                 disabled={done || dayHasBingo}
+                aria-pressed={sel}
                 onClick={() => setBingoKey(t.key)}
                 title={done ? "Уже закрыто" : dayHasBingo ? "В этот день уже есть бинго" : t.description}
                 className={`rounded-xl border p-2 text-left text-xs transition disabled:opacity-40 ${sel ? "border-accent bg-accent-soft" : "border-line bg-elev hover:bg-muted"}`}
@@ -79,7 +77,8 @@ export function LogForm({ min, max, today, doneBingo, bingoDates, activeDays }: 
 
       <fieldset className="space-y-3">
         <legend className="label">Активность <span className="font-normal text-fgm">— можно выбрать несколько</span></legend>
-        {bingoKey && <p className="text-xs text-fgm">День с бинго уже активный (+1 🎃). Тип активности можно не выбирать — он нужен только для статистики.</p>}
+        <p className="text-xs text-fgm">Отметь нагрузку от 20 минут. Для бодрой прогулки нужно пройти от 10 000 шагов. За день активности начисляется 1 ❄️.</p>
+        {bingoKey && <p className="text-xs text-fgm">Бинго засчитывает день активности. Если была тренировка, отметь её для статистики.</p>}
         <div className="grid grid-cols-3 gap-2">
           {ACTIVITY_TYPES.map((t) => (
             <button
@@ -95,13 +94,31 @@ export function LogForm({ min, max, today, doneBingo, bingoDates, activeDays }: 
           ))}
         </div>
         {activityTypes.map((k) => <input key={k} type="hidden" name="activityType" value={k} />)}
-        {!bingoKey && <p className="text-xs text-fgm">Шаги без выбранной активности сохраняются в общий счёт, но день активным не делают.</p>}
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="label">Уличная ходьба и бег для номинации «Йети»</legend>
+        <p className="text-xs text-fgm">Укажи шаги или километры за весь день на улице. Уличные шаги автоматически войдут в общий счёт.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="outdoorSteps">Шаги на улице</label>
+            <input id="outdoorSteps" name="outdoorSteps" inputMode="numeric" className="input" placeholder="10 000"
+              onChange={(e) => {
+                if (Number(e.target.value.replace(/\s/g, "")) >= 10000 && activityTypes.length === 0) setActivityTypes(["walk"]);
+              }}
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="outdoorKm">Расстояние на улице, км</label>
+            <input id="outdoorKm" name="outdoorKm" inputMode="decimal" className="input" placeholder="5,2" />
+          </div>
+        </div>
       </fieldset>
 
       <div>
-        <label className="label" htmlFor="proof">Подтверждение: фото, скрины или видео</label>
+        <label className="label" htmlFor="proof">{bingoKey ? bingoProofHint(bingoKey) : "Подтверждение — скрин трекера, селфи, видеокружок или GPX"}</label>
         <input
-          id="proof" name="proof" type="file" accept="image/*,video/*" multiple className="input file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1 file:text-xs file:font-semibold file:text-accent-strong"
+          id="proof" name="proof" type="file" accept="image/*,video/*,.gpx,application/gpx+xml" multiple required={!!bingoKey} className="input file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1 file:text-xs file:font-semibold file:text-accent-strong"
           onChange={(e) => {
             const files = Array.from(e.target.files ?? []).filter((f) => f.size > 0);
             setPicked(files.map((f) => ({ name: f.name, preview: f.type.startsWith("image/") ? URL.createObjectURL(f) : null })));
@@ -124,13 +141,13 @@ export function LogForm({ min, max, today, doneBingo, bingoDates, activeDays }: 
 
       <div>
         <label className="label" htmlFor="comment">Комментарий</label>
-        <textarea id="comment" name="comment" rows={2} className="input" placeholder="5 км по парку, было холодно, но красиво 🍂" />
+        <textarea id="comment" name="comment" rows={2} className="input" placeholder="Пробежал по заснеженному парку и выпил чай из термоса ❄️" />
       </div>
 
       {state?.error && <p className="rounded-xl bg-danger-soft p-3 text-sm text-danger">{state.error}</p>}
 
       <button className="btn-primary w-full" disabled={pending}>
-        {pending ? "Сохраняю…" : "Забрать тыковку 🎃"}
+        {pending ? "Сохраняю…" : "Сохранить отчёт ❄️"}
       </button>
     </form>
   );

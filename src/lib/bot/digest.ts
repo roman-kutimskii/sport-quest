@@ -40,7 +40,7 @@ export type DigestData = {
   top: { name: string; total: number; delta: number }[];
   mostActive: { names: string[]; days: number } | null;
   streakMilestones: { name: string; type: StreakType; date: string }[];
-  invulnerable: string[];
+  icebreakers: string[];
   bingoClosed: { key: string; title: string; emoji: string; names: string[] }[];
   /** Completed the full card this week, not all-time holders. */
   bingoMasters: string[];
@@ -67,9 +67,8 @@ export function computeDigest(input: DigestInput): DigestData {
 
   const prevDay = addDays(weekMonday, -1);
   const rows = users.map((u) => {
-    // computeScore counts every approved report regardless of `today`, so clip by date explicitly.
     const asOf = (day: string) =>
-      computeScore({ reports: u.reports.filter((r) => r.date <= day), adjustments: u.adjustments, questStart, questEnd, today: day });
+      computeScore({ reports: u.reports, adjustments: u.adjustments, questStart, questEnd, today: day });
     const now = asOf(weekSunday);
     const prevTotal = prevDay < questStart ? 0 : asOf(prevDay).total;
     const weekDays = now.activeDays.filter(inWeek).length;
@@ -93,8 +92,8 @@ export function computeDigest(input: DigestInput): DigestData {
     .flatMap((r) => r.now.awards.filter((a) => inWeek(a.date)).map((a) => ({ name: r.u.name, type: a.type, date: a.date })))
     .sort((a, b) => a.date.localeCompare(b.date) || byName(a.name, b.name));
 
-  const invulnerable = rows
-    .filter((r) => r.now.invulnerableUntil && r.now.invulnerableUntil >= today)
+  const icebreakers = rows
+    .filter((r) => r.now.icebreakerUntil && r.now.icebreakerUntil >= today)
     .map((r) => r.u.name)
     .sort(byName);
 
@@ -124,7 +123,7 @@ export function computeDigest(input: DigestInput): DigestData {
 
   const participation = { active: rows.filter((r) => r.weekDays > 0).length, total: rows.length };
 
-  return { cutoff: input.cutoff, weekNumber, daysLeft, top, mostActive, streakMilestones, invulnerable, bingoClosed, bingoMasters, steps, participation };
+  return { cutoff: input.cutoff, weekNumber, daysLeft, top, mostActive, streakMilestones, icebreakers, bingoClosed, bingoMasters, steps, participation };
 }
 
 const MILESTONE_LABEL: Record<StreakType, string> = { STREAK_3: "3 дня", STREAK_5: "5 дней", STREAK_7: "7 дней" };
@@ -142,12 +141,12 @@ const list = (names: string[]) => names.join(", ");
 
 export function renderDigest(d: DigestData, opts?: { comment?: string | null; siteUrl?: string | null }): string {
   const out: string[] = [];
-  out.push(`🎃 Итоги недели ${d.weekNumber} (по состоянию на ${d.cutoff ? fmtCutoff(d.cutoff) : "20:00"})`);
+  out.push(`❄️ Итоги недели ${d.weekNumber} (по состоянию на ${d.cutoff ? fmtCutoff(d.cutoff) : "20:00"})`);
   out.push(d.daysLeft > 0 ? `До конца квеста ${pluralRu(d.daysLeft, "день", "дня", "дней")}` : "Квест завершён 🏁");
 
   out.push("");
   out.push("🏆 Топ-5");
-  if (d.top.length) d.top.forEach((r, i) => out.push(`${i + 1}. ${r.name} — ${r.total} 🎃 (${signed(r.delta)})`));
+  if (d.top.length) d.top.forEach((r, i) => out.push(`${i + 1}. ${r.name} — ${r.total} ❄️ (${signed(r.delta)})`));
   else out.push(EMPTY);
 
   out.push("");
@@ -159,7 +158,7 @@ export function renderDigest(d: DigestData, opts?: { comment?: string | null; si
   if (d.streakMilestones.length) {
     for (const m of d.streakMilestones) out.push(`${m.name} — ${MILESTONE_LABEL[m.type]} (${fmtDateShort(m.date)})`);
   } else out.push(EMPTY);
-  if (d.invulnerable.length) out.push(`🛡 Неуязвимые: ${list(d.invulnerable)}`);
+  if (d.icebreakers.length) out.push(`🧊 Титул «Ледокол»: ${list(d.icebreakers)}`);
 
   out.push("");
   out.push("🎯 Бинго");

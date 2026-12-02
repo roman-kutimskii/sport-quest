@@ -2,6 +2,10 @@
  * All Russian text rendering for the Telegram bot. Pure functions, plain text (no HTML parse mode).
  */
 
+import { REACTIONS } from "./config";
+
+import { bingoProofHint } from "@/lib/bingo";
+
 const RU_MONTHS_SHORT = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"] as const;
 
 /** Russian plural: pluralRu(1,"день","дня","дней") → "1 день"; 2 → "2 дня"; 5 → "5 дней"; 11 → "11 дней"; 21 → "21 день". */
@@ -43,31 +47,36 @@ export function renderReplySaved(p: {
   total: number;
   streak: number;
   steps?: number | null;
+  outdoorMeters?: number | null;
   bingoSaved?: { emoji: string; title: string } | null;
   bingoOffer?: { emoji: string; title: string } | null;
-  bingoNeedsPhoto?: { title: string } | null;
+  bingoNeedsPhoto?: { title: string; key: string } | null;
   videoTooLarge: boolean;
   summary?: string | null;
 }): string {
-  const emoji = p.activityEmoji ?? (p.steps ? "🚶" : "✅");
+  const emoji = p.activityEmoji ?? (p.steps || p.outdoorMeters ? "🚶" : "✅");
   const date = fmtDateShort(p.date);
   const steps = p.steps ? `${fmtSteps(p.steps)} шагов` : null;
+  const distance = p.outdoorMeters ? `${(p.outdoorMeters / 1000).toLocaleString("ru-RU")} км на улице` : null;
+  const metrics = join([steps, distance]);
   const lines: string[] = [];
 
   if (p.dayAlreadyActive) {
-    lines.push(join([`${emoji} День ${date} уже засчитан ✅`, steps, `${p.total} 🎃`, streakPart(p.streak)]));
+    lines.push(join([`${emoji} День ${date} уже засчитан ✅`, metrics, `${p.total} ❄️`, streakPart(p.streak)]));
   } else if (p.activityTitle) {
-    lines.push(join([`${emoji} Записал: ${lower(p.activityTitle)}, ${date}`, "+1 🎃", steps, streakPart(p.streak)]));
-  } else if (steps) {
-    lines.push(join([`${emoji} Записал: ${steps}, ${date}`, `${p.total} 🎃`, streakPart(p.streak)]));
-  } else {
-    lines.push(join([`${emoji} Записал за ${date}`, `${p.total} 🎃`, streakPart(p.streak)]));
+    lines.push(join([`${emoji} Записал: ${lower(p.activityTitle)}, ${date}`, "+1 ❄️", metrics, streakPart(p.streak)]));
+  } else if (metrics) {
+    lines.push(join([`${emoji} Записал: ${metrics}, ${date}`, `${p.total} ❄️`, streakPart(p.streak)]));
+  } else if (!p.bingoOffer && !p.bingoNeedsPhoto) {
+    lines.push(join([`${emoji} Записал за ${date}`, `${p.total} ❄️`, streakPart(p.streak)]));
   }
 
-  if (p.bingoSaved) lines.push(`${p.bingoSaved.emoji} Бинго «${p.bingoSaved.title}» +3 🎃`);
+  if (p.bingoSaved) lines.push(`${p.bingoSaved.emoji} Бинго «${p.bingoSaved.title}» +3 ❄️`);
   if (p.bingoOffer) lines.push(`${p.bingoOffer.emoji} Похоже на бинго «${p.bingoOffer.title}» — засчитать?`);
-  if (p.bingoNeedsPhoto) lines.push(`🎯 Бинго «${p.bingoNeedsPhoto.title}» нужно с фото — прикрепи его на сайте`);
-  if (p.videoTooLarge) lines.push("🎬 Видео больше 20 МБ — прикрепи его на сайте, если нужно");
+  if (p.bingoNeedsPhoto) {
+    lines.push(`🎯 Бинго «${p.bingoNeedsPhoto.title}». ${bingoProofHint(p.bingoNeedsPhoto.key)}`);
+  }
+  if (p.videoTooLarge) lines.push("📎 Файл больше 20 МБ — прикрепи его на сайте, если нужно");
   return lines.join("\n");
 }
 
@@ -96,7 +105,7 @@ export function renderMe(p: {
   activeDays: number;
 }): string {
   return [
-    `${p.name} — ${p.rank} место · ${p.total} 🎃`,
+    `${p.name} — ${p.rank} место · ${p.total} ❄️`,
     `Активных дней: ${p.activeDays} · стрик ${p.streak} 🔥`,
     `Бинго: ${p.bingo}/${p.bingoTotal} 🎯 · шагов: ${fmtSteps(p.steps)}`,
   ].join("\n");
@@ -104,16 +113,17 @@ export function renderMe(p: {
 
 export function renderTop(rows: { rank: number; name: string; avatarEmoji: string; total: number; streak: number }[]): string {
   if (!rows.length) return "🏆 Пока никто не отметился — будь первым!";
-  const lines = rows.slice(0, 10).map((r) => join([`${r.rank}. ${r.avatarEmoji} ${r.name} — ${r.total} 🎃`, streakPart(r.streak)]));
+  const lines = rows.slice(0, 10).map((r) => join([`${r.rank}. ${r.avatarEmoji} ${r.name} — ${r.total} ❄️`, streakPart(r.streak)]));
   return ["🏆 Топ-10", ...lines].join("\n");
 }
 
 export function renderHelp(siteUrl?: string): string {
   const site = siteUrl ?? "https://tl-sport.ru";
   return (
-    "Я записываю отчёты из постов в группе: напиши про тренировку (например «утром бег, 12 000 шагов»), " +
-    "можно с фото или видео — я занесу активность за нужный день. " +
-    "Чтобы не засорять чат, обычный зачёт я отмечаю реакцией на твоём сообщении: 🎃 — записал, 👌 — день уже был засчитан. " +
+    "Я записываю отчёты из группы. Напиши про тренировку от 20 минут, например «сегодня 30 минут на лыжах». " +
+    "Приложи скрин трекера, селфи или видеокружок. Для заданий бинго подойдут фото или GPX-трек по правилам задания. " +
+    "Если за день было несколько прогулок или пробежек, для «Йети» укажи их общий километраж или число шагов за день на улице. " +
+    `За обычный отчёт ставлю реакцию ${REACTIONS.saved}, за повторный отчёт в тот же день — ${REACTIONS.alreadyCounted}. ` +
     "Отвечаю сообщением, только если нужно что-то уточнить. Если что-то не так — поправить детали можно на сайте. " +
     "/me — твой счёт, /top — топ-10, /help — это сообщение. " +
     `Таблица, бинго и профиль: ${site}`
@@ -121,7 +131,7 @@ export function renderHelp(siteUrl?: string): string {
 }
 
 export function renderPrivateOnlyGroup(): string {
-  return "Я работаю только в группе квеста 🎃";
+  return "Я работаю только в группе квеста ❄️";
 }
 
 export { days as pluralDays };

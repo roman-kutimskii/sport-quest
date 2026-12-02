@@ -31,7 +31,8 @@ const NOT_ALBUM_SIBLING: Prisma.TelegramLinkWhereInput[] = [{ error: null }, { e
 
 type Extraction = {
   is_report?: boolean; confidence?: number; date?: string | null; activity_type?: string | null; activity_types?: string[];
-  steps?: number | null; bingo_key?: string | null; bingo_confidence?: number; summary_ru?: string;
+  steps?: number | null; outdoor_steps?: number | null; outdoor_meters?: number | null;
+  bingo_key?: string | null; bingo_confidence?: number; summary_ru?: string;
 };
 
 export function describeExtraction(raw: unknown): string {
@@ -42,8 +43,10 @@ export function describeExtraction(raw: unknown): string {
   const keys = e.activity_types ?? (e.activity_type ? [e.activity_type] : []);
   if (keys.length) { const type = activityLabel(keys); parts.push(`${type.emoji} ${type.title}`); }
   if (e.steps) parts.push(`${e.steps.toLocaleString("ru-RU")} шагов`);
+  if (e.outdoor_steps) parts.push(`${e.outdoor_steps.toLocaleString("ru-RU")} шагов на улице`);
+  if (e.outdoor_meters) parts.push(`${(e.outdoor_meters / 1000).toLocaleString("ru-RU")} км на улице`);
   const bingo = BINGO_TASKS.find((t) => t.key === e.bingo_key);
-  if (bingo) parts.push(`🎯 ${bingo.title}${e.bingo_confidence != null ? ` (${Math.round(e.bingo_confidence * 100)}%)` : ""}`);
+  if (e.bingo_key) parts.push(`🎯 ${bingo?.title ?? e.bingo_key}${e.bingo_confidence != null ? ` (${Math.round(e.bingo_confidence * 100)}%)` : ""}`);
   if (e.date) parts.push(e.date);
   return parts.join(" · ") || (e.summary_ru ?? "");
 }

@@ -24,8 +24,8 @@ export function Nav({ user }: { user: NavUser }) {
     <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
       <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2 py-1 font-bold">
-          <span className="text-2xl">🎃</span>
-          <span>Анти-плед</span>
+          <span className="text-2xl">❄️</span>
+          <span>Анти-спячка</span>
         </Link>
         <nav className="hidden flex-1 items-center gap-1 text-sm sm:flex">
           {links.map((l) => (

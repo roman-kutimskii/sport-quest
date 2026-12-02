@@ -1,38 +1,93 @@
-export type BingoKey =
-  | "armor" | "leaves" | "night" | "stairs" | "zen"
-  | "tea" | "collab" | "weight" | "early";
+import { isGpxTrack, isVideoUrl } from "./media";
 
-export const BINGO_TASKS: { key: BingoKey; emoji: string; title: string; description: string }[] = [
-  { key: "armor",  emoji: "🧣", title: "В полной броне",       description: "Уличная тренировка или бодрая прогулка в тёплой осенней экипировке (шапка, бафф или перчатки)." },
-  { key: "leaves", emoji: "🍂", title: "Листопадный фитнес",   description: "Эстетичное фото/селфи с тренировки среди жёлтых листьев." },
-  { key: "night",  emoji: "💡", title: "Ночной дозор",         description: "Вечерняя/ночная тренировка (в темноте или с фонариком)." },
-  { key: "stairs", emoji: "🪜", title: "Лифтофобия",           description: "Подъём пешком на 7+ этаж." },
-  { key: "zen",    emoji: "🧘‍♂️", title: "Уютный дзен",          description: "Йога или растяжка в тёплых носках / свитере." },
-  { key: "tea",    emoji: "☕️", title: "Заслуженный чай",      description: "Фото термоса с горячим напитком после уличной активности." },
-  { key: "collab", emoji: "👥", title: "Спорт-коллаб",         description: "Совместная тренировка или прогулка с кем-то из чата." },
-  { key: "weight", emoji: "🏋️", title: "Хардкор-утяжелитель",  description: "Тренировка с подручным бытовым грузом (тыква, пакет яблок, канистра, ремонт)." },
-  { key: "early",  emoji: "🌅", title: "Ранняя пташка",        description: "Тренировка, начатая до 7:30 утра." },
-];
+export const BINGO_TASKS = [
+  {
+    key: "birds", emoji: "🐦", title: "Шеф-повар для пернатых",
+    description: "Насыпь семечек или зерна в готовую кормушку в парке или сделай и повесь свою. Сфотографируй кормушку с кормом или пернатых гостей.",
+  },
+  {
+    key: "snowman", emoji: "⛄️", title: "Снежный скульптор",
+    description: "Слепи снеговика во время уличной тренировки или прогулки. Классический, авангардный, микро-снеговик или великан — главное, чтобы с душой! Он участвует в номинации «Снеговик Года».",
+  },
+  {
+    key: "glide", emoji: "🎿", title: "Повелитель скольжения",
+    description: "Проведи от 30 минут на беговых или горных лыжах, коньках или сноуборде.",
+  },
+  {
+    key: "frost", emoji: "❄️", title: "Иней на ресницах",
+    description: "Займись спортом на улице при −5 °C или ниже и сделай морозное румяное селфи.",
+  },
+  {
+    key: "hill", emoji: "🏔", title: "Царь Горы",
+    description: "Поднимись или забеги на снежную гору минимум 5 раз либо пройди трейл по сугробам.",
+  },
+  {
+    key: "thermos", emoji: "☕️", title: "Пар изо рта",
+    description: "Выпей горячий чай, морс или кофе из термоса прямо на улице сразу после уличной тренировки.",
+  },
+  {
+    key: "polar", emoji: "🔦", title: "Полярная ночь",
+    description: "Выйди на пробежку или активную прогулку в тёмное время суток при свете уличных фонарей или с налобным фонариком.",
+  },
+  {
+    key: "sled", emoji: "🛷", title: "Билет в детство",
+    description: "Покатайся с горок на ледянке или ватрушке либо поиграй в снежки. Нужно не менее 30 минут активного движения на улице.",
+  },
+  {
+    key: "thaw", emoji: "🧖‍♂️", title: "Великое оттаивание",
+    description: "Согрейся после уличного спорта в бане, сауне, горячей ванне или за домашней растяжкой при свечах или гирляндах.",
+  },
+] as const;
 
+export type BingoKey = (typeof BINGO_TASKS)[number]["key"];
 export const BINGO_POINTS = 3;
 export const BINGO_KEYS = BINGO_TASKS.map((t) => t.key);
 export function isBingoKey(k: string): k is BingoKey {
-  return (BINGO_KEYS as string[]).includes(k);
+  return BINGO_TASKS.some((t) => t.key === k);
+}
+
+export type BingoProofKind = "photo" | "track" | "video" | "other";
+
+export function bingoProofKind(name: string, mime?: string | null): BingoProofKind {
+  const path = name.split(/[?#]/, 1)[0];
+  if (isGpxTrack(path, mime)) return "track";
+  if (mime) {
+    if (mime.startsWith("image/")) return "photo";
+    if (mime.startsWith("video/")) return "video";
+    return "other";
+  }
+  if (/\.(jpe?g|png|webp|heic|gif)$/i.test(path)) return "photo";
+  return isVideoUrl(path) ? "video" : "other";
+}
+
+const PHOTO_PROOF_HINTS: Partial<Record<BingoKey, string>> = {
+  birds: "Приложи фото кормушки с кормом или пернатых гостей.",
+  frost: "Приложи морозное селфи с уличной тренировки.",
+};
+
+export function acceptsBingoProof(key: string, kind: BingoProofKind): boolean {
+  return isBingoKey(key) && (kind === "photo" || (kind === "track" && !PHOTO_PROOF_HINTS[key]));
+}
+
+export function bingoProofHint(key: string): string {
+  return (isBingoKey(key) && PHOTO_PROOF_HINTS[key]) || "Приложи фото, скриншот трека или файл GPX.";
 }
 
 export const ACTIVITY_TYPES: { key: string; emoji: string; title: string }[] = [
   { key: "run",      emoji: "🏃", title: "Бег" },
-  { key: "gym",      emoji: "🏋️", title: "Тренажёрный зал" },
-  { key: "yoga",     emoji: "🧘", title: "Йога / растяжка (15+ мин)" },
-  { key: "bike",     emoji: "🚴", title: "Велосипед" },
-  { key: "swim",     emoji: "🏊", title: "Плавание" },
-  { key: "workout",  emoji: "💪", title: "Воркаут" },
-  { key: "home",     emoji: "🏠", title: "Домашняя зарядка" },
+  { key: "ski",      emoji: "🎿", title: "Лыжи" },
+  { key: "snowboard", emoji: "🏂", title: "Сноуборд" },
+  { key: "skate",    emoji: "⛸️", title: "Коньки" },
   { key: "walk",     emoji: "🚶", title: "Прогулка / 10 000+ шагов" },
+  { key: "gym",      emoji: "🏋️", title: "Тренажёрный зал" },
+  { key: "swim",     emoji: "🏊", title: "Плавание" },
+  { key: "home",     emoji: "🏠", title: "Домашняя тренировка" },
+  { key: "yoga",     emoji: "🧘", title: "Йога / растяжка" },
+  { key: "bike",     emoji: "🚴", title: "Велосипед" },
+  { key: "workout",  emoji: "💪", title: "Воркаут" },
   { key: "other",    emoji: "✨", title: "Другое" },
 ];
 
-/** «🏃 Бег + 🧘 Йога / растяжка (15+ мин)» — label for a report's activity list; falls back to a generic one. */
 export function activityLabel(keys: string[]): { emoji: string; title: string } {
   const found = keys.map((k) => ACTIVITY_TYPES.find((t) => t.key === k)).filter((t) => t !== undefined);
   if (!found.length) return { emoji: "✨", title: "Активность" };

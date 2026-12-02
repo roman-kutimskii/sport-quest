@@ -26,7 +26,7 @@ describe("buildSavedKeyboard", () => {
   it("offers bingo on its own row above the fix link", () => {
     const kb = buildSavedKeyboard({ linkId: "L1", userId: "U1", publicUrl: "https://tl-sport.ru/", offerBingo: true });
     expect(kb.inline_keyboard).toEqual([
-      [{ text: "🍂 Да, бинго", callback_data: "b:L1" }],
+      [{ text: "🎯 Да, бинго", callback_data: "b:L1" }],
       [{ text: "✏️ Исправить на сайте", url: "https://tl-sport.ru/u/U1" }],
     ]);
   });

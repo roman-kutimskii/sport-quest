@@ -22,8 +22,8 @@ export default async function AdminPage() {
   ]);
   const auto = computeNominations(rows);
   const autoWinner: Record<string, string | undefined> = {
-    pumpkinLord: auto.pumpkinLord?.user.name,
-    frodo: auto.frodo?.user.name,
+    northLord: auto.northLord?.user.name,
+    yeti: auto.yeti?.user.name,
     bingoMaster: auto.bingoMaster?.row.user.name,
   };
 
@@ -49,8 +49,10 @@ export default async function AdminPage() {
                   {r.proofUrls.length > 0 && <Proofs urls={r.proofUrls} className="h-24 w-24 shrink-0" />}
                   <div>
                     <div className="font-semibold">{r.user.avatarEmoji} {r.user.name} · {formatRuDate(toDateStr(r.date))}</div>
-                    <div>{r.kind === "BINGO" ? `🎯 ${bingo?.emoji} ${bingo?.title}` : r.kind === "STEPS" ? "👣 Только шаги" : `${type.emoji} ${type.title}`}
-                      {r.steps ? ` · ${r.steps.toLocaleString("ru-RU")} шагов` : ""}</div>
+                    <div>{r.kind === "BINGO" ? `🎯 ${bingo?.title ?? r.bingoKey}` : r.kind === "STEPS" ? "👣 Шаги и дистанция" : `${type.emoji} ${type.title}`}
+                      {r.steps ? ` · ${r.steps.toLocaleString("ru-RU")} шагов` : ""}
+                      {r.outdoorSteps ? ` · на улице ${r.outdoorSteps.toLocaleString("ru-RU")} шагов` : ""}
+                      {r.outdoorMeters ? ` · на улице ${(r.outdoorMeters / 1000).toLocaleString("ru-RU")} км` : ""}</div>
                     {r.comment && <div className="text-fgm">{r.comment}</div>}
                   </div>
                 </div>
@@ -118,7 +120,7 @@ export default async function AdminPage() {
 
       <section className="card p-5">
         <h2 className="font-bold">Номинации</h2>
-        <p className="mt-1 text-xs text-fgm">Три номинации считаются по баллам, «Амбассадора Осени» выбирает организатор. Здесь можно переопределить любую.</p>
+        <p className="mt-1 text-xs text-fgm">Укажите победителя голосования в чате за «Снеговика Года». Если по шагам и километрам лидируют разные участники или у лидеров ничья, выберите победителя номинации «Йети».</p>
         <div className="mt-3 space-y-2 text-sm">
           {NOMINATIONS.map((n) => {
             const m = manual.find((x) => x.key === n.key);
@@ -126,10 +128,14 @@ export default async function AdminPage() {
               <form key={n.key} action={setNomination} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="key" value={n.key} />
                 <span className="w-72 font-semibold">{n.emoji} {n.title}</span>
-                <span className="text-xs text-fgm">авто: {autoWinner[n.key] ?? "—"}</span>
+                {n.key !== "snowman" && <span className="text-xs text-fgm">авто: {autoWinner[n.key] ?? "—"}</span>}
                 <select name="userId" className="input !w-48" defaultValue={m?.userId ?? ""}>
-                  <option value="">— авто —</option>
-                  {users.map((u) => <option key={u.id} value={u.id}>{u.avatarEmoji} {u.name}</option>)}
+                  <option value="">{n.key === "snowman" ? "Голосование в чате" : "— авто —"}</option>
+                  {rows.map(({ user, score }) => (
+                    <option key={user.id} value={user.id}>
+                      {user.avatarEmoji} {user.name}{n.key === "yeti" && ` · ${score.totalOutdoorSteps.toLocaleString("ru-RU")} шагов · ${(score.totalOutdoorMeters / 1000).toLocaleString("ru-RU")} км`}
+                    </option>
+                  ))}
                 </select>
                 <button className="btn-ghost !py-1.5">Сохранить</button>
               </form>

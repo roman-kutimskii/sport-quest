@@ -28,7 +28,7 @@ export function ProfileForm({ name: initialName, avatarEmoji: initialEmoji }: { 
 
   // w-full makes the toast wrap onto its own line inside the button row.
   const toast = saved && (
-    <p className="w-full rounded-xl bg-ok-soft p-3 text-sm text-ok" role="status">Профиль обновлён 🎃</p>
+    <p className="w-full rounded-xl bg-ok-soft p-3 text-sm text-ok" role="status">Профиль обновлён ❄️</p>
   );
 
   if (!open) {

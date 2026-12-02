@@ -9,13 +9,14 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { BINGO_KEYS } from "@/lib/bingo";
 import { THRESHOLDS, botConfig } from "@/lib/bot/config";
 import { decide, extractReport, type Extraction } from "@/lib/bot/extraction";
 import { OpenAiCompatLlm, RateLimiter } from "@/lib/bot/llm";
-import { EVAL_SET, MESSAGE_DATE, MESSAGE_TIME, OPEN_BINGO, type EvalCase } from "./bot-eval-set";
+import { EVAL_SET, MESSAGE_DATE, MESSAGE_TIME, type EvalCase } from "./bot-eval-set";
 
-const QUEST_START = "2026-09-03";
-const QUEST_END = "2026-11-30";
+const QUEST_START = "2026-12-01";
+const QUEST_END = "2027-02-28";
 const CONCURRENCY = 3;
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
@@ -41,12 +42,15 @@ function diffs(c: EvalCase, e: Extraction): string[] {
   const predictedReport = e.is_report && e.confidence >= THRESHOLDS.ask;
   if (predictedReport !== x.is_report) out.push(`is_report ${e.is_report}@${e.confidence.toFixed(2)} ≠ ${x.is_report}`);
   if (x.is_report && x.band) {
-    const band = decide(e, { hasMedia: (c.mediaKinds?.length ?? 0) > 0 }).action;
+    const band = decide(e, c.mediaKinds ?? []).action;
     if (band !== x.band) out.push(`band ${band} ≠ ${x.band}`);
   }
   if (x.is_report) {
     if (x.activity_types !== undefined && e.activity_types.join("+") !== x.activity_types.join("+")) out.push(`activity ${e.activity_types.join("+") || "-"} ≠ ${x.activity_types.join("+") || "-"}`);
     if (x.steps !== undefined && e.steps !== x.steps) out.push(`steps ${e.steps} ≠ ${x.steps}`);
+    for (const metric of ["outdoor_steps", "outdoor_meters"] as const) {
+      if (x[metric] !== undefined && (e[metric] ?? null) !== x[metric]) out.push(`${metric} ${e[metric] ?? null} ≠ ${x[metric]}`);
+    }
     const msgDate = c.messageDate ?? MESSAGE_DATE;
     if (x.date !== undefined && (e.date ?? msgDate) !== x.date) out.push(`date ${e.date ?? "null→" + msgDate} ≠ ${x.date}`);
     if (x.bingo_key !== undefined && e.bingo_key !== x.bingo_key) out.push(`bingo ${e.bingo_key} ≠ ${x.bingo_key}`);
@@ -64,7 +68,7 @@ async function runCase(llm: OpenAiCompatLlm, limiter: RateLimiter, c: EvalCase):
       llm,
       {
         todayDate: c.messageDate ?? MESSAGE_DATE, messageDate: c.messageDate ?? MESSAGE_DATE, messageTime: MESSAGE_TIME, questStart: QUEST_START, questEnd: QUEST_END,
-        openBingoKeys: OPEN_BINGO, senderName: "Рома", text: c.text || null, mediaKinds: c.mediaKinds ?? [], imageCount: images.length, forwarded: false,
+        openBingoKeys: BINGO_KEYS, senderName: "Рома", text: c.text || null, mediaKinds: c.mediaKinds ?? [], imageCount: images.length, forwarded: false,
         mentions: c.mentions ?? [],
       },
       images,

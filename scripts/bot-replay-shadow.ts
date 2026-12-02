@@ -10,12 +10,12 @@
  */
 import "dotenv/config";
 import { prisma, ReportSource, TelegramLinkStatus, type User } from "@/lib/db";
-import { activityLabel, BINGO_TASKS } from "@/lib/bingo";
-import { getActiveQuest } from "@/lib/quest";
+import { activityLabel, BINGO_TASKS, bingoProofKind } from "@/lib/bingo";
+import { getActiveQuest, questDates } from "@/lib/quest";
 import { createReport } from "@/lib/reports/create";
-import { decide } from "@/lib/bot/extraction";
+import { decide, hasReportMetrics } from "@/lib/bot/extraction";
 import { linkSender } from "@/lib/bot/identity";
-import { parseStoredExtraction, parseStoredMessage, pickActivities, toJson, type StoredExtraction } from "@/lib/bot/ingest";
+import { parseStoredExtraction, parseStoredMessage, toJson, type StoredExtraction } from "@/lib/bot/ingest";
 
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
@@ -24,6 +24,7 @@ const skip = new Set((args[args.indexOf("--skip") + 1] ?? "").split(",").filter(
 
 async function main() {
   const quest = await getActiveQuest();
+  const { start, end } = questDates(quest);
   const links = await prisma.telegramLink.findMany({
     where: { status: TelegramLinkStatus.SAVED, reports: { none: {} } },
     orderBy: { messageDate: "asc" },
@@ -36,13 +37,16 @@ async function main() {
     const stored = parseStoredExtraction(link.extraction);
     const m = parseStoredMessage(link.update);
     if (!stored?.resolvedDate) { console.log(`  ${link.id}: no stored extraction/date, skipped`); skipped++; continue; }
+    if (stored.resolvedDate < start || stored.resolvedDate > end) { skipped++; continue; }
     // Already handled (live bot or importer) as a merge into an existing day: nothing to file.
     if (stored.dayAlreadyActive !== undefined || stored.savedActivityType !== undefined || stored.savedActivityTypes !== undefined) continue;
 
     let user: User | null = link.userId ? await prisma.user.findUnique({ where: { id: link.userId } }) : null;
-    const decision = decide(stored, { hasMedia: stored.hasMedia });
+    const decision = decide(stored, stored.proofUrls.map((url) => bingoProofKind(url)));
     const bingoKey = decision.bingo === "save" ? stored.bingo_key : null;
-    const activityTypes = pickActivities(stored, bingoKey !== null);
+    const activityTypes = stored.activity_types;
+    const hasBaseReport = activityTypes.length > 0 || hasReportMetrics(stored);
+    if (!hasBaseReport && !bingoKey) { skipped++; continue; }
     const act = activityTypes.length ? activityLabel(activityTypes) : undefined;
     const task = BINGO_TASKS.find((t) => t.key === stored.bingo_key);
     const who = user?.name ?? `${link.fromName ?? link.fromUserId}${create ? " (+новый участник)" : " (без аккаунта — пропуск)"}`;
@@ -56,9 +60,9 @@ async function main() {
       await prisma.telegramLink.update({ where: { id: link.id }, data: { userId: user.id } });
       console.log(`    created participant ${user.name}`);
     }
-    const base = { userId: user.id, quest, date: stored.resolvedDate, steps: stored.steps, comment: stored.text, proofUrls: stored.proofUrls, source: ReportSource.TELEGRAM, linkId: link.id, mergeSameDayActivity: true };
+    const base = { userId: user.id, quest, date: stored.resolvedDate, steps: stored.steps, outdoorSteps: stored.outdoor_steps, outdoorMeters: stored.outdoor_meters, comment: stored.text, proofUrls: stored.proofUrls, source: ReportSource.TELEGRAM, linkId: link.id, mergeSameDayActivity: true };
     let res = await createReport({ ...base, activityTypes, bingoKey });
-    if (!res.ok && bingoKey) res = await createReport({ ...base, activityTypes: pickActivities(stored, false), bingoKey: null });
+    if (!res.ok && bingoKey && hasBaseReport) res = await createReport({ ...base, activityTypes, bingoKey: null });
     if (!res.ok) { console.log(`    FAILED: ${res.error}`); await prisma.telegramLink.update({ where: { id: link.id }, data: { status: TelegramLinkStatus.FAILED, error: res.error } }); skipped++; continue; }
     const dayAlreadyActive = res.existingActivity !== undefined;
     if (dayAlreadyActive) merged++; else filed++;

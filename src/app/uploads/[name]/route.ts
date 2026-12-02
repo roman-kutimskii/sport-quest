@@ -5,10 +5,11 @@ import { Readable } from "node:stream";
 import { uploadDir } from "@/lib/upload";
 import { getCurrentUser } from "@/lib/auth";
 import { parseRange } from "@/lib/range";
+import { GPX_MIME, isGpxTrack } from "@/lib/media";
 
 const MIME: Record<string, string> = {
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif",
-  ".heic": "image/heic", ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
+  ".heic": "image/heic", ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".gpx": GPX_MIME,
 };
 
 export async function GET(req: Request, ctx: RouteContext<"/uploads/[name]">) {
@@ -31,7 +32,9 @@ export async function GET(req: Request, ctx: RouteContext<"/uploads/[name]">) {
     "Content-Type": MIME[path.extname(safe).toLowerCase()] ?? "application/octet-stream",
     "Cache-Control": "private, max-age=86400",
     "Accept-Ranges": "bytes",
+    "X-Content-Type-Options": "nosniff",
   };
+  if (isGpxTrack(safe)) headers["Content-Disposition"] = "attachment";
 
   const range = parseRange(req.headers.get("range"), size);
   if (range === false) {

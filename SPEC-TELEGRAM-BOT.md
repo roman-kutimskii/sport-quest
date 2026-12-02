@@ -1,10 +1,11 @@
 # Telegram Bot — Specification
 
 Companion to [SPEC.md](SPEC.md). Adds a Telegram bot that lives in the participants' group chat,
-turns their ordinary posts («пробежал 5 км 🍂» + photo) into reports on tl-sport.ru using an LLM,
+turns their ordinary posts («пробежал 5 км по парку за полчаса ❄️» + photo) into reports on tl-sport.ru using an LLM,
 and posts a weekly digest. It keeps quiet while doing it: an ordinary save is acknowledged with a
 reaction on the author's own message, not with a reply (see 2.1).
 
+The winter quest «Операция „Анти-спячка“» runs from 1 December 2026 through 28 February 2027.
 Decisions taken with the organizer on 2026-09-04 are marked **[decided]**. Defaults I chose without
 asking are collected in section 12.
 
@@ -13,7 +14,7 @@ asking are collected in section 12.
 **Goals**
 1. Participants keep posting in the group exactly as today; the bot files the report for them.
 2. Every report is visible in one place (the website), so the leaderboard stays the source of truth.
-3. The group sees activity from the website too («Маша записала йогу за вчера»).
+3. The weekly digest includes reports filed on the website as well as in the group.
 4. Once a week the bot posts a digest so the chat has a rhythm without anyone doing manual counting.
 
 **Non-goals (v1)**
@@ -37,16 +38,20 @@ ignored silently. A report is **saved immediately** and the bot replies in-threa
 buttons **[decided]**:
 
 ```
-🏃 Записал: бег, 4 сен · +1 🎃 · стрик 4 🔥
-🍂 Похоже на бинго «Листопадный фитнес» — засчитать?
-[ 🍂 Да, бинго ]  [ ✏️ Исправить на сайте ]
+🏃 Записал: бег, 4 дек · +1 ❄️ · стрик 4 🔥
+⛄️ Похоже на бинго «Снежный скульптор» — засчитать?
+[ Да, бинго ]  [ ✏️ Исправить на сайте ]
 ```
 
-- **Activity** (type, date, steps) is saved without confirmation.
+- **Activity** earns 1 ❄️ per active day. The winter rules require at least 20 minutes of
+  physical activity. A brisk walk qualifies from 10,000 steps. The model can extract winter
+  sports such as skiing, skating and snowboarding.
 - **Bingo** is saved without confirmation only when the author *names* the task in the text
-  («лифтофобия», «7 этаж пешком», «бинго: ранняя пташка»). When the LLM infers it from the photo
+  («Снежный скульптор», «слепил снеговика на прогулке», «насыпала семечки в кормушку»)
+  and attaches proof. When the LLM infers it from the photo
   alone, the reply offers a one-tap button; nothing bingo-related is stored until it's pressed.
-  Rationale: bingo is worth +3 and once-per-quest, so a wrong guess costs more than one tap.
+  Each of the nine tasks earns 3 ❄️ once per participant per season. A participant can close
+  one task per day and earn up to 27 ❄️ from winter bingo.
 - **Undo** deletes everything the bot created from that message. Only the author or an admin can
   press it. After undo the reply is edited to «Отменено» and buttons are removed; when the save was
   acknowledged with a reaction instead, that reaction is cleared (`Outbox(REACTION)` when the admin
@@ -56,35 +61,29 @@ buttons **[decided]**:
 **Reactions instead of replies.** The reply above is sent only when it carries something the author
 must act on: a bingo offer (it needs the button), a bingo that wants a photo, or a video that was
 too large. The ordinary save — activity and/or steps, nothing to decide — is acknowledged with a
-reaction on the author's own message: 🎃 when the report scored, 👌 when the day was already
-counted. No message, no notification, nothing to scroll past. The running score moved to `/me` and
+reaction on the author's own message. 👍 acknowledges a saved report and 👌 an already
+counted day. The running score appears in `/me` and
 the weekly digest, which also carries the site link.
 
-The reaction emoji must come from Telegram's own reaction set, so 🎃 cannot be used, and a group's
-admins can narrow that set further; a rejected reaction is logged and the report is saved anyway.
+Group admins can restrict Telegram's reaction set. The bot logs rejected reactions and saves
+the report.
 
 There is no «Это отчёт о тренировке?» question any more: `THRESHOLDS.ask` equals `THRESHOLDS.save`,
 so the middle band is empty (see 5.3). The handling code stays in place for rows already in that
 state and for the day the band is reopened.
 
 Media handling:
-- Photos and videos become proof files exactly as website uploads do (stored under `UPLOAD_DIR`).
-- Videos over 20 MB cannot be downloaded through the Bot API. The report is still saved; the reply
-  adds «видео больше 20 МБ — прикрепи его на сайте, если нужно».
+- Photos, videos (including round video notes), and GPX tracks become proof files exactly as website uploads do (stored under `UPLOAD_DIR`).
+- For proof files over the 20 MB download limit, the bot replies «Файл больше 20 МБ — прикрепи его на сайте, если нужно». A bingo needs a saved proof.
 - Albums (Telegram sends each photo as a separate message with a shared `media_group_id`) are
   buffered for 3 seconds and processed as one report.
 - Forwarded messages are never treated as reports.
 
-«Спорт-коллаб» is credited to one person only **[decided, rules updated 2026-09-08]**: the author of
-the report. Partners are never given a report of their own — each of them closes the task with their
-own post. Mentions are still parsed from Telegram `entities` (never from free text) and passed to the
-LLM, but only to tell a joint workout from an ordinary mention: training together with a mentioned
-quest participant («пробежали 5 км с @masha») makes the collab explicit and it is saved right away,
-while a partner named without an @ or outside the quest («с Машей», «с женой») makes it an inferred
-bingo the author confirms with the button.
+In a joint workout («пробежали 5 км с @masha»), the bot credits the training to the
+author. Each participant files their own report.
 
 Text-only posts («12 000 шагов», «сегодня зал») are saved as reports without proof **[decided]**.
-Bingo from a text-only post is never auto-saved (rules require a photo); the reply says so.
+«Шеф-повар для пернатых» requires a photo of the filled feeder or birds. «Иней на ресницах» requires an outdoor selfie. The other winter bingo tasks accept a photo, a track screenshot or a GPX track. Videos and round video notes are accepted for ordinary activity reports.
 
 Date resolution: default is the **message's send time in Europe/Moscow**, not processing time, so a
 backlog processed after bot downtime still lands on the right day. Relative words («вчера», «в
@@ -100,7 +99,7 @@ bot-created. The reply says «день уже засчитан ✅» and still h
 
 People post a photo first and write the caption a minute (or three hours) later by editing it. The
 first pass then judged the photo alone: a screenshot of a fitness app became «силовая + ходьба» and
-the «Лифтофобия» named only in the added caption was never seen.
+the bingo task named only in the added caption was missed.
 
 So an `edited_message` whose row has no text yet, and that now has one, is filed again from scratch:
 the reports created by the first pass are deleted, the bot's reply is deleted, the row goes back to
@@ -130,9 +129,10 @@ late-Sunday reports roll into next week's numbers). Content, rendered determinis
 database:
 
 1. Header: week number of the quest, days left.
-2. Top-5 by total 🎃 with the week's delta (`+7`).
+2. Top-5 by total ❄️ with the week's delta (`+7`).
 3. Most active this week: participants with the most active days (ties listed).
-4. Streak milestones reached this week (3/5/7) and who currently holds «Неуязвимый».
+4. Streak milestones reached this week (3/5/7 days for bonuses of 2/5/10 ❄️).
+   The 7-day milestone grants the title «Ледокол» for a week.
 5. Bingo closed this week: task → names; only participants who completed 9/9 this week
    (by the date of their final approved task), without repeating past completions.
 6. Steps: week total and the top-3 steppers.
@@ -234,20 +234,22 @@ kind, forwarded flag, and up to **3 photos** (Telegram's ≤800 px size, ~100 KB
 {
   "is_report": true,
   "confidence": 0.92,
-  "date": "2026-09-04",            // null → message date
+  "date": "2026-12-04",            // null → message date
   "activity_types": ["run"],        // keys from ACTIVITY_TYPES; several when one message reports several activities
   "steps": 12000,                   // int | null — from the text or from an attached pedometer screenshot
-  "bingo_key": "leaves",            // enum of the author's open tasks | null
+  "outdoor_steps": null,            // int | null — recorded steps specifically from an outdoor walk or run
+  "outdoor_meters": 5000,           // int | null — recorded distance of an outdoor walk or run, in metres
+  "bingo_key": "snowman",           // enum of the author's open tasks | null
   "bingo_explicit": false,          // author named the task in text
   "bingo_confidence": 0.7,
-  "collab_with": ["masha"],         // handles (from the mentions list given in the input) of participants who trained together with the author
   "summary_ru": "бег 5 км в парке" // ≤ 80 chars, used only in the bot's reply
 }
 ```
 
-`collab_with` is filtered against the mention list the bot passed in (parsed from Telegram
-`entities`), so the LLM cannot invent a partner. Mentions of people who are not participants are
-shown to the LLM as such and can never end up in `collab_with`.
+The optional outdoor fields support the «Йети: Повелитель сугробов» nomination. They require
+an outdoor walk or run with an explicit measurement. A whole-day pedometer count belongs in
+`steps`. If the report also identifies how many of those steps were taken outdoors on foot,
+that count belongs in `outdoor_steps`. The scorekeeper uses the largest reported daily total for each outdoor metric. A participant reporting a second outing should give their cumulative outdoor steps or distance for that day.
 
 Nothing free-form from the LLM reaches the database: `comment` on the created report is the
 author's original text (truncated to 500 chars); `summary_ru` is only echoed in the reply. Enum
@@ -361,8 +363,7 @@ the current naming scheme and `UPLOAD_DIR`.
 Extract the body of `submitReport` (validation, bingo uniqueness, transaction) into
 `src/lib/reports/create.ts` so the bot and the form share one implementation.
 
-«Спорт-коллаб» needs nothing extra here: it is an ordinary bingo of the author's own report, on both
-the bot and the website form.
+The website form and the bot apply the same winter bingo limits to the participant's reports.
 
 ### 7.2 Admin page additions
 - «Бот»: last 100 `TelegramLink` rows with status, sender, extraction summary, error; buttons:
@@ -401,9 +402,8 @@ above, shares the `uploads` volume). `deploy.sh` needs no change beyond the comp
 - **LLM eval set** (`scripts/bot-eval.ts`, run manually): ~40 Russian messages with expected
   outputs — clear reports, chatter, encouragement («молодцы!»), plans («завтра побегу»),
   photos-without-caption, relative dates, steps-only, steps read off a pedometer screenshot (with
-  negative cases: kcal / BPM / duration must not become steps), explicit bingo, food photos, mentions
-  (partner in a joint activity → `collab` + `collab_with`; mention in another role → no collab;
-  mention of a non-participant → no `collab_with`). Prints
+  negative cases: kcal / BPM / duration must not become steps), winter bingo, outdoor walking
+  and running distances, food photos and joint workouts. Prints
   precision/recall per threshold band. Run before changing the prompt or thresholds.
 - **Shadow mode in production** for 2–3 days before going live; the admin table shows what the
   bot would have done.

@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, ReportKind, ReportStatus } from "../src/generated/prisma/client";
+import { todayInTz } from "../src/lib/scoring/dates";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -8,115 +9,77 @@ const prisma = new PrismaClient({ adapter });
 /** UTC-midnight date for a `@db.Date` column. */
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
-const QUEST_TITLE = "Операция «Анти-плед»";
-
-type ActivitySeed = { date: string; activityType: string; steps?: number };
-type BingoSeed = { date: string; bingoKey: string };
+type Sample = {
+  date: string;
+  activityType: string;
+  outdoorSteps?: number;
+  bingoKey?: string;
+};
 
 const participants: Array<{
+  id: string;
   name: string;
   avatarEmoji: string;
-  activities: ActivitySeed[];
-  bingos: BingoSeed[];
+  samples: Sample[];
 }> = [
   {
-    // 7-day streak: Aug 28 .. Sep 3
+    id: "sample-anya",
     name: "Аня",
     avatarEmoji: "🦊",
-    activities: [
-      { date: "2026-08-28", activityType: "run", steps: 12400 },
-      { date: "2026-08-29", activityType: "walk", steps: 14800 },
-      { date: "2026-08-30", activityType: "yoga", steps: 8200 },
-      { date: "2026-08-31", activityType: "run", steps: 11300 },
-      { date: "2026-09-01", activityType: "gym", steps: 9600 },
-      { date: "2026-09-02", activityType: "bike", steps: 8900 },
-      { date: "2026-09-03", activityType: "run", steps: 10500 },
-    ],
-    bingos: [
-      { date: "2026-08-30", bingoKey: "zen" },
-      { date: "2026-09-02", bingoKey: "stairs" },
+    samples: [
+      { date: "2026-12-01", activityType: "run", outdoorSteps: 12400 },
+      { date: "2026-12-02", activityType: "walk", outdoorSteps: 14800, bingoKey: "birds" },
+      { date: "2026-12-03", activityType: "yoga" },
+      { date: "2026-12-04", activityType: "run", outdoorSteps: 11300 },
+      { date: "2026-12-05", activityType: "gym" },
+      { date: "2026-12-06", activityType: "ski", bingoKey: "glide" },
+      { date: "2026-12-07", activityType: "run", outdoorSteps: 10500 },
     ],
   },
   {
-    // gaps: Aug 25, 26, 29, Sep 1, 3
+    id: "sample-dima",
     name: "Дима",
     avatarEmoji: "🐻",
-    activities: [
-      { date: "2026-08-25", activityType: "gym", steps: 9100 },
-      { date: "2026-08-26", activityType: "walk", steps: 13200 },
-      { date: "2026-08-29", activityType: "run", steps: 11900 },
-      { date: "2026-09-01", activityType: "swim", steps: 8000 },
-      { date: "2026-09-03", activityType: "gym", steps: 10200 },
+    samples: [
+      { date: "2026-12-01", activityType: "gym" },
+      { date: "2026-12-02", activityType: "walk", outdoorSteps: 13200, bingoKey: "snowman" },
+      { date: "2026-12-05", activityType: "run", outdoorSteps: 11900 },
     ],
-    bingos: [{ date: "2026-08-26", bingoKey: "early" }],
   },
   {
-    // 3-day streak Aug 31 .. Sep 2, plus one earlier
+    id: "sample-katya",
     name: "Катя",
     avatarEmoji: "🦉",
-    activities: [
-      { date: "2026-08-27", activityType: "walk", steps: 15000 },
-      { date: "2026-08-31", activityType: "yoga", steps: 8400 },
-      { date: "2026-09-01", activityType: "run", steps: 12100 },
-      { date: "2026-09-02", activityType: "walk", steps: 14100 },
+    samples: [
+      { date: "2026-12-01", activityType: "run", outdoorSteps: 12100, bingoKey: "thermos" },
+      { date: "2026-12-02", activityType: "walk", outdoorSteps: 14100 },
+      { date: "2026-12-03", activityType: "yoga" },
     ],
-    bingos: [{ date: "2026-09-01", bingoKey: "tea" }],
   },
 ];
 
-async function upsertUser(name: string, avatarEmoji: string, isAdmin = false) {
-  const existing = await prisma.user.findFirst({ where: { name } });
-  if (existing) {
-    return prisma.user.update({ where: { id: existing.id }, data: { avatarEmoji, isAdmin } });
-  }
-  return prisma.user.create({ data: { name, avatarEmoji, isAdmin } });
-}
-
 async function main() {
-  const existingQuest = await prisma.quest.findFirst({ where: { title: QUEST_TITLE } });
-  const questData = {
-    title: QUEST_TITLE,
-    startDate: d("2026-09-03"),
-    endDate: d("2026-11-30"),
-    timezone: "Europe/Moscow",
-    autoApprove: true,
-    isActive: true,
-  };
-  const quest = existingQuest
-    ? await prisma.quest.update({ where: { id: existingQuest.id }, data: questData })
-    : await prisma.quest.create({ data: questData });
-
-
+  const quest = await prisma.quest.findUniqueOrThrow({ where: { id: "winter-2026-27" } });
+  const today = todayInTz(quest.timezone);
   const withSamples = process.env.SEED_SAMPLES !== "0";
-  for (const p of withSamples ? participants : []) {
-    const user = await upsertUser(p.name, p.avatarEmoji);
-
-    // Idempotent: wipe this user's seeded reports for the quest and recreate.
-    await prisma.report.deleteMany({ where: { userId: user.id, questId: quest.id } });
-
-    await prisma.report.createMany({
-      data: [
-        ...p.activities.map((a) => ({
-          userId: user.id,
-          questId: quest.id,
-          kind: ReportKind.ACTIVITY,
-          date: d(a.date),
-          activityTypes: [a.activityType],
-          steps: a.steps ?? null,
-          status: ReportStatus.APPROVED,
-          reviewedAt: new Date(),
-        })),
-        ...p.bingos.map((b) => ({
-          userId: user.id,
-          questId: quest.id,
-          kind: ReportKind.BINGO,
-          date: d(b.date),
-          bingoKey: b.bingoKey,
-          status: ReportStatus.APPROVED,
-          reviewedAt: new Date(),
-        })),
-      ],
+  for (const { id: userId, name, avatarEmoji, samples } of withSamples ? participants : []) {
+    await prisma.user.upsert({
+      where: { id: userId }, create: { id: userId, name, avatarEmoji }, update: {},
     });
+    const reports = samples.filter((s) => s.date <= today).flatMap((s) => {
+      const base = {
+        userId, questId: quest.id, date: d(s.date), status: ReportStatus.APPROVED, reviewedAt: d(s.date),
+      };
+      const id = `${quest.id}-${userId}-${s.date}`;
+      return [
+        {
+          ...base, id: `${id}-activity`, kind: ReportKind.ACTIVITY, activityTypes: [s.activityType],
+          steps: s.outdoorSteps, outdoorSteps: s.outdoorSteps,
+        },
+        ...(s.bingoKey ? [{ ...base, id: `${id}-bingo`, kind: ReportKind.BINGO, bingoKey: s.bingoKey }] : []),
+      ];
+    });
+    await prisma.report.createMany({ data: reports, skipDuplicates: true });
   }
 
   const reportCount = await prisma.report.count({ where: { questId: quest.id } });

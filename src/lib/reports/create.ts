@@ -1,9 +1,9 @@
 import { prisma, ReportKind, ReportSource, ReportStatus, type Report } from "@/lib/db";
-import { ACTIVITY_TYPES, isBingoKey } from "@/lib/bingo";
-
-const ACTIVITY_KEYS = ACTIVITY_TYPES.map((t) => t.key);
+import { acceptsBingoProof, ACTIVITY_TYPES, bingoProofHint, bingoProofKind, isBingoKey } from "@/lib/bingo";
 import { questDates, type Quest } from "@/lib/quest";
 import { toDateStr } from "@/lib/scoring/dates";
+
+const ACTIVITY_KEYS = ACTIVITY_TYPES.map((t) => t.key);
 
 /**
  * One implementation of «record a report» shared by the website form and the Telegram bot,
@@ -19,6 +19,9 @@ export type CreateReportInput = {
   /** Several activities recorded as one report (website form). */
   activityTypes?: string[];
   steps?: number | null;
+  /** Daily totals specifically for walking and running outdoors. */
+  outdoorSteps?: number | null;
+  outdoorMeters?: number | null;
   bingoKey?: string | null;
   comment?: string | null;
   proofUrls?: string[];
@@ -51,84 +54,108 @@ export async function createReport(input: CreateReportInput): Promise<CreateRepo
   const date = input.date;
   const activityTypes = [...new Set(input.activityTypes?.length ? input.activityTypes : input.activityType ? [input.activityType] : [])];
   const bingoKey = input.bingoKey || null;
-  const steps = input.steps ?? null;
+  const outdoorSteps = input.outdoorSteps ?? null;
+  const outdoorMeters = input.outdoorMeters ?? null;
+  const steps = input.steps ?? outdoorSteps;
   const comment = (input.comment ?? "").trim().slice(0, 500) || null;
   const proofUrls = input.proofUrls ?? [];
   const source = input.source ?? ReportSource.WEB;
   const linkId = input.linkId ?? null;
 
-  if (!DATE_RE.test(date)) return { ok: false, error: "Укажи дату" };
+  const dateValue = new Date(`${date}T00:00:00.000Z`);
+  if (!DATE_RE.test(date) || toDateStr(dateValue) !== date) return { ok: false, error: "Укажи дату" };
   if (date < start || date > end) return { ok: false, error: "Дата вне сроков квеста" };
   if (date > today) return { ok: false, error: "Нельзя отчитаться за будущее 🙂" };
   if (steps !== null && (!Number.isInteger(steps) || steps < 0 || steps > 200000)) return { ok: false, error: "Шаги: введи число" };
 
-  // Steps alone never make a day active: an activity type (e.g. «Прогулка / 10 000+ шагов») must be chosen.
+  if (outdoorSteps !== null && (!Number.isInteger(outdoorSteps) || outdoorSteps < 0 || (steps !== null && outdoorSteps > steps))) {
+    return { ok: false, error: "Уличные шаги должны быть целым числом в пределах общего количества шагов" };
+  }
+  if (outdoorMeters !== null && (!Number.isInteger(outdoorMeters) || outdoorMeters < 0 || outdoorMeters > 2147483647)) {
+    return { ok: false, error: "Укажи корректное расстояние на улице" };
+  }
+
+  // Metrics alone contribute to the totals, without claiming a day of activity.
   const hasActivity = activityTypes.length > 0;
   const stepsOnly = !bingoKey && !hasActivity;
-  if (stepsOnly && !steps) return { ok: false, error: "Выбери тип активности" };
+  if (stepsOnly && !steps && !outdoorMeters) return { ok: false, error: "Выбери тип активности" };
   if (activityTypes.some((k) => !ACTIVITY_KEYS.includes(k))) return { ok: false, error: "Неизвестный тип активности" };
   if (bingoKey && !isBingoKey(bingoKey)) return { ok: false, error: "Неизвестное задание бинго" };
 
-  const status = quest.autoApprove ? ReportStatus.APPROVED : ReportStatus.PENDING;
-  const dateValue = new Date(`${date}T00:00:00.000Z`);
-
-  if (bingoKey) {
-    const existing = await prisma.report.findMany({
-      where: { userId, questId: quest.id, kind: ReportKind.BINGO, status: { not: ReportStatus.REJECTED } },
-      select: { bingoKey: true, date: true },
-    });
-    if (existing.some((r) => r.bingoKey === bingoKey)) return { ok: false, error: "Это задание бинго уже закрыто (или ждёт проверки)" };
-    if (existing.some((r) => toDateStr(r.date) === date)) return { ok: false, error: "В этот день уже есть задание бинго — по правилам только одно в день" };
+  const walkingSteps = outdoorSteps ?? steps;
+  if (!bingoKey && activityTypes.length === 1 && activityTypes[0] === "walk" && walkingSteps !== null && walkingSteps < 10000) {
+    return { ok: false, error: "Для зачёта прогулки нужно от 10 000 шагов. Чтобы сохранить только шаги или километры, сними отметку «Прогулка»." };
+  }
+  if (bingoKey && !proofUrls.some((url) => acceptsBingoProof(bingoKey, bingoProofKind(url)))) {
+    return { ok: false, error: bingoProofHint(bingoKey) };
   }
 
-  let existingActivity: Report | undefined;
-  if (input.mergeSameDayActivity && (hasActivity || stepsOnly)) {
-    existingActivity = (await prisma.report.findFirst({
-      where: { userId, questId: quest.id, kind: ReportKind.ACTIVITY, date: dateValue, status: { not: ReportStatus.REJECTED } },
-      orderBy: { createdAt: "asc" },
-    })) ?? undefined;
-    // Steps-only on a day that already has a steps-only row: keep one row with the larger count.
-    if (!existingActivity && stepsOnly) {
-      existingActivity = (await prisma.report.findFirst({
-        where: { userId, questId: quest.id, kind: ReportKind.STEPS, date: dateValue, status: { not: ReportStatus.REJECTED } },
+  const status = quest.autoApprove ? ReportStatus.APPROVED : ReportStatus.PENDING;
+  const reportData = { userId, questId: quest.id, date: dateValue, comment, proofUrls, status, source, linkId };
+  const metrics = { steps, outdoorSteps, outdoorMeters };
+
+  return prisma.$transaction<CreateReportResult>(async (tx) => {
+    // Check and write under one participant lock so simultaneous site and bot submissions
+    // cannot both claim the same bingo task or day, or lose a same-day update.
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`;
+    if (bingoKey) {
+      const existing = await tx.report.findMany({
+        where: { userId, questId: quest.id, kind: ReportKind.BINGO, status: { not: ReportStatus.REJECTED } },
+        select: { bingoKey: true, date: true },
+      });
+      if (existing.some((r) => r.bingoKey === bingoKey)) return { ok: false, error: "Это задание бинго уже закрыто (или ждёт проверки)" };
+      if (existing.some((r) => toDateStr(r.date) === date)) return { ok: false, error: "В этот день уже есть задание бинго — по правилам только одно в день" };
+    }
+
+    let existingActivity: Report | undefined;
+    if (input.mergeSameDayActivity && (hasActivity || stepsOnly)) {
+      existingActivity = (await tx.report.findFirst({
+        where: { userId, questId: quest.id, kind: ReportKind.ACTIVITY, date: dateValue, status: { not: ReportStatus.REJECTED } },
         orderBy: { createdAt: "asc" },
       })) ?? undefined;
+      // Steps-only on a day that already has a steps-only row: keep one row with the larger count.
+      if (!existingActivity && stepsOnly) {
+        existingActivity = (await tx.report.findFirst({
+          where: { userId, questId: quest.id, kind: ReportKind.STEPS, date: dateValue, status: { not: ReportStatus.REJECTED } },
+          orderBy: { createdAt: "asc" },
+        })) ?? undefined;
+      }
     }
-  }
 
-  const created = await prisma.$transaction(async (tx) => {
     const out: Report[] = [];
     if (existingActivity) {
-      const patch: { steps?: number; proofUrls?: string[]; activityTypes?: string[] } = {};
+      const patch: Partial<Pick<Report, "steps" | "outdoorSteps" | "outdoorMeters" | "proofUrls" | "activityTypes">> = {};
       if (existingActivity.kind === ReportKind.ACTIVITY && activityTypes.some((k) => !existingActivity!.activityTypes.includes(k))) {
         patch.activityTypes = [...existingActivity.activityTypes, ...activityTypes.filter((k) => !existingActivity!.activityTypes.includes(k))];
       }
       if (steps && (existingActivity.steps ?? 0) < steps && (!existingActivity.steps || existingActivity.kind === ReportKind.STEPS)) patch.steps = steps;
+      if (outdoorSteps !== null && outdoorSteps > (existingActivity.outdoorSteps ?? 0)) {
+        patch.outdoorSteps = outdoorSteps;
+        if (outdoorSteps > (existingActivity.steps ?? 0)) patch.steps = steps;
+      }
+      if (outdoorMeters !== null && outdoorMeters > (existingActivity.outdoorMeters ?? 0)) patch.outdoorMeters = outdoorMeters;
       if (existingActivity.source === ReportSource.TELEGRAM && proofUrls.length) {
         patch.proofUrls = [...existingActivity.proofUrls, ...proofUrls.filter((u) => !existingActivity!.proofUrls.includes(u))];
       }
       if (Object.keys(patch).length) existingActivity = await tx.report.update({ where: { id: existingActivity.id }, data: patch });
     } else if (hasActivity) {
       out.push(await tx.report.create({
-        data: { userId, questId: quest.id, kind: ReportKind.ACTIVITY, date: dateValue, activityTypes, steps, comment, proofUrls, status, source, linkId },
+        data: { ...reportData, ...metrics, kind: ReportKind.ACTIVITY, activityTypes },
       }));
     } else if (stepsOnly) {
-      // Steps without an activity: counted in the steps total only.
+      // A metrics-only report contributes to the walking/running totals.
       out.push(await tx.report.create({
-        data: { userId, questId: quest.id, kind: ReportKind.STEPS, date: dateValue, steps, comment, proofUrls, status, source, linkId },
+        data: { ...reportData, ...metrics, kind: ReportKind.STEPS },
       }));
     }
     if (bingoKey) {
       out.push(await tx.report.create({
         data: {
-          userId, questId: quest.id, kind: ReportKind.BINGO, date: dateValue,
-          bingoKey, comment, proofUrls, status, source, linkId,
-          steps: hasActivity || existingActivity ? null : steps,
+          ...reportData, kind: ReportKind.BINGO, bingoKey,
+          ...(!hasActivity && metrics),
         },
       }));
     }
-    return out;
+    return { ok: true, created: out, existingActivity };
   });
-
-  return { ok: true, created, existingActivity };
 }

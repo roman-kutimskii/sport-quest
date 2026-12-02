@@ -92,6 +92,9 @@ model Report {
   activityTypes String[]     @default([])
   bingoKey     String?
   steps        Int?
+  /// Daily totals explicitly reported for outdoor walking and running.
+  outdoorSteps Int?
+  outdoorMeters Int?
   comment      String?
   proofUrls    String[]     @default([])
   status       ReportStatus @default(PENDING)

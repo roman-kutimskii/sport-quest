@@ -10,6 +10,7 @@ import { telegramNetworkError } from "../network-error";
 
 export type TgUser = { id: number; is_bot: boolean; first_name: string; last_name?: string; username?: string };
 export type TgPhotoSize = { file_id: string; file_unique_id: string; width: number; height: number; file_size?: number };
+type TgMediaFile = { file_id: string; file_size?: number; mime_type?: string; thumbnail?: TgPhotoSize };
 export type TgMessage = {
   message_id: number;
   date: number;
@@ -19,8 +20,9 @@ export type TgMessage = {
   text?: string;
   caption?: string;
   photo?: TgPhotoSize[];
-  video?: { file_id: string; file_size?: number; mime_type?: string; thumbnail?: TgPhotoSize };
-  document?: { file_id: string; file_size?: number; mime_type?: string; file_name?: string; thumbnail?: TgPhotoSize };
+  video?: TgMediaFile;
+  video_note?: TgMediaFile;
+  document?: TgMediaFile & { file_name?: string };
   media_group_id?: string;
   forward_origin?: unknown;
   forward_from?: unknown;
@@ -60,6 +62,7 @@ export const MessageSchema: z.ZodType<TgMessage> = z.lazy(() =>
       caption: z.string().optional(),
       photo: z.array(PhotoSizeSchema).optional(),
       video: z.object(FileBaseSchema).loose().optional(),
+      video_note: z.object(FileBaseSchema).loose().optional(),
       document: z.object({ ...FileBaseSchema, file_name: z.string().optional() }).loose().optional(),
       media_group_id: z.string().optional(),
       forward_origin: z.unknown().optional(),
@@ -258,7 +261,7 @@ export function messageText(m: TgMessage): string | null {
 export function mediaKinds(m: TgMessage): ("photo" | "video" | "document")[] {
   const kinds: ("photo" | "video" | "document")[] = [];
   if (m.photo?.length) kinds.push("photo");
-  if (m.video) kinds.push("video");
+  if (m.video || m.video_note) kinds.push("video");
   if (m.document) kinds.push("document");
   return kinds;
 }

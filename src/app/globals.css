@@ -1,37 +1,39 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #fbf5ec;
+  --bg: #f3f8fc;
   --bg-elev: #ffffff;
-  --bg-muted: #f3e9da;
-  --fg: #2b1d12;
-  --fg-muted: #7a6350;
-  --line: #e7d8c3;
-  --accent: #e2711d;
-  --accent-strong: #c2560c;
-  --accent-soft: #fde7cf;
-  --leaf: #8a9a3b;
-  --leaf-soft: #eef1d9;
+  --bg-muted: #e5eff6;
+  --fg: #142f44;
+  --fg-muted: #476275;
+  --line: #cbdae5;
+  --accent: #096a95;
+  --accent-strong: #06496b;
+  --accent-soft: #d9effb;
+  --on-accent: #ffffff;
+  --leaf: #156764;
+  --leaf-soft: #d7f1ed;
   --danger: #b3261e;
   --danger-soft: #fbe2e0;
-  --ok: #2f7d4f;
+  --ok: #297348;
   --ok-soft: #dff2e5;
   --warn-soft: #fff3c4;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1a1310;
-    --bg-elev: #241b16;
-    --bg-muted: #2e231c;
-    --fg: #f6ede2;
-    --fg-muted: #b59c86;
-    --line: #3d2f26;
-    --accent: #f08a3a;
-    --accent-strong: #ffa15c;
-    --accent-soft: #3d2614;
-    --leaf: #b3c25b;
-    --leaf-soft: #2c3118;
+    --bg: #0b1825;
+    --bg-elev: #122335;
+    --bg-muted: #1d3448;
+    --fg: #edf6fc;
+    --fg-muted: #abc2d3;
+    --line: #324a5e;
+    --accent: #71c8ed;
+    --accent-strong: #b5e7ff;
+    --accent-soft: #153b50;
+    --on-accent: #0b2234;
+    --leaf: #8cdbca;
+    --leaf-soft: #193a3a;
     --danger: #ff7b72;
     --danger-soft: #3d1c1a;
     --ok: #6fcf97;
@@ -50,6 +52,7 @@
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
   --color-leaf: var(--leaf);
   --color-leaf-soft: var(--leaf-soft);
   --color-danger: var(--danger);
@@ -70,7 +73,7 @@ body {
 
 .card { @apply rounded-2xl border border-line bg-elev shadow-sm; }
 .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed; }
-.btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed bg-accent text-white hover:bg-accent-strong; }
+.btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed bg-accent text-on-accent hover:bg-accent-strong; }
 .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed border border-line bg-elev text-fg hover:bg-muted; }
 .btn-danger { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed bg-danger-soft text-danger hover:opacity-90; }
 .btn-ok { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed bg-ok-soft text-ok hover:opacity-90; }

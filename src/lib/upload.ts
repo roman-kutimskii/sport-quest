@@ -1,9 +1,14 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
+import { GPX_MIME, isGpxTrack } from "./media";
 
 const MAX_BYTES = 50 * 1024 * 1024;
-const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "video/mp4", "video/quicktime", "video/webm"]);
+const EXTENSIONS = new Map([
+  ["image/jpeg", ".jpg"], ["image/png", ".png"], ["image/webp", ".webp"],
+  ["image/gif", ".gif"], ["image/heic", ".heic"], ["video/mp4", ".mp4"],
+  ["video/quicktime", ".mov"], ["video/webm", ".webm"], [GPX_MIME, ".gpx"],
+]);
 
 export function uploadDir() {
   return path.resolve(process.env.UPLOAD_DIR ?? "./uploads");
@@ -23,9 +28,8 @@ async function writeUpload(data: Buffer, ext: string): Promise<string> {
 async function saveProof(file: File | null): Promise<string | null> {
   if (!file || file.size === 0) return null;
   if (file.size > MAX_BYTES) throw new Error("Файл больше 50 МБ");
-  if (!ALLOWED.has(file.type)) throw new Error("Поддерживаются только фото (jpg, png, webp, heic) и видео (mp4, mov, webm)");
-  const ext = path.extname(file.name).toLowerCase().replace(/[^a-z0-9.]/g, "") || guessExt(file.type);
-  return writeUpload(Buffer.from(await file.arrayBuffer()), ext);
+  const mime = isGpxTrack(file.name, file.type) ? GPX_MIME : file.type;
+  return saveProofBytes(Buffer.from(await file.arrayBuffer()), mime);
 }
 
 /** Saves several proof files; returns their public URL paths. Throws on invalid file. */
@@ -44,12 +48,9 @@ export async function saveProofs(files: File[]): Promise<string[]> {
 export async function saveProofBytes(data: Buffer, mime: string): Promise<string> {
   if (data.length === 0) throw new Error("Пустой файл");
   if (data.length > MAX_BYTES) throw new Error("Файл больше 50 МБ");
-  if (!ALLOWED.has(mime)) throw new Error("Поддерживаются только фото (jpg, png, webp, heic) и видео (mp4, mov, webm)");
-  return writeUpload(data, guessExt(mime));
-}
-
-function guessExt(mime: string) {
-  return { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "image/heic": ".heic", "video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm" }[mime] ?? "";
+  const ext = EXTENSIONS.get(mime);
+  if (!ext) throw new Error("Можно приложить фото (jpg, png, webp, gif, heic), видео (mp4, mov, webm) или трек GPX");
+  return writeUpload(data, ext);
 }
 
 export { isVideoUrl } from "@/lib/media";

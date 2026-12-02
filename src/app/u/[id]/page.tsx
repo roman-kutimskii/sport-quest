@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getActiveQuest, getUserBreakdown, questDates } from "@/lib/quest";
 import { BINGO_TASKS, activityLabel } from "@/lib/bingo";
 import { formatRuDate, toDateStr } from "@/lib/scoring/dates";
-import { Invulnerable, Pumpkins, StreakBadge } from "@/components/pumpkins";
+import { formatOutdoorTotals, Icebreaker, Snowflakes, StreakBadge } from "@/components/snowflakes";
 import { QuestCalendar } from "@/components/calendar";
 import { Proofs } from "@/components/proof";
 import { deleteOwnReport } from "@/app/log/actions";
@@ -32,7 +32,7 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
 
   return (
     <div className="space-y-6">
-      {saved && <div className="rounded-xl bg-ok-soft p-3 text-sm text-ok">Отчёт сохранён! 🎃</div>}
+      {saved && <div className="rounded-xl bg-ok-soft p-3 text-sm text-ok">Отчёт сохранён! ❄️</div>}
 
       <section className="card p-5">
         <div className="flex flex-wrap items-center gap-4">
@@ -41,21 +41,22 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
             <h1 className="text-2xl font-bold">{user.name}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-fgm">
               <StreakBadge n={score.currentStreak} />
-              <Invulnerable until={score.invulnerableUntil} />
+              <Icebreaker until={score.icebreakerUntil} />
               {user.isAdmin && <span className="chip bg-muted text-fgm">организатор</span>}
             </div>
           </div>
           <div className="text-right">
-            <Pumpkins n={score.total} className="text-4xl" />
+            <Snowflakes n={score.total} className="text-4xl" />
             <div className="text-xs uppercase tracking-wide text-fgm">всего</div>
           </div>
         </div>
-        <dl className="mt-5 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
-          <Stat label="Активные дни" value={`${score.activeDayCount} 🎃`} />
-          <Stat label="Бонусы за стрик" value={`+${score.streakBonus} 🎃`} />
-          <Stat label="Бинго" value={`${score.bingoCompleted.length}/9 · +${score.bingoPoints} 🎃`} />
-          <Stat label="Корректировки" value={`${score.adjustments >= 0 ? "+" : ""}${score.adjustments} 🎃`} />
-          <Stat label="Шаги" value={score.totalSteps.toLocaleString("ru-RU")} />
+        <dl className="mt-5 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+          <Stat label="Активные дни" value={`${score.activeDayCount} ❄️`} />
+          <Stat label="Бонусы за стрик" value={`+${score.streakBonus} ❄️`} />
+          <Stat label="Бинго" value={`${score.bingoCompleted.length}/${BINGO_TASKS.length} · +${score.bingoPoints} ❄️`} />
+          <Stat label="Корректировки" value={`${score.adjustments >= 0 ? "+" : ""}${score.adjustments} ❄️`} />
+          <Stat label="Все шаги" value={score.totalSteps.toLocaleString("ru-RU")} />
+          <Stat label="На улице пешком и бегом" value={formatOutdoorTotals(score.totalOutdoorSteps, score.totalOutdoorMeters)} />
         </dl>
         {isMe && (
           <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -77,7 +78,7 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
       </section>
 
       <section className="card p-5">
-        <h2 className="mb-4 font-bold">Осеннее Бинго</h2>
+        <h2 className="mb-4 font-bold">Зимнее Бинго</h2>
         <div className="grid grid-cols-3 gap-2">
           {BINGO_TASKS.map((t) => {
             const done = score.bingoCompleted.find((b) => b.key === t.key);
@@ -114,9 +115,10 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold">
-                              {r.kind === "BINGO" ? `🎯 ${bingo?.emoji ?? ""} ${bingo?.title ?? r.bingoKey}` : r.kind === "STEPS" ? "👣 Только шаги" : `${type.emoji} ${type.title}`}
+                              {r.kind === "BINGO" ? `🎯 ${bingo?.emoji ?? ""} ${bingo?.title ?? r.bingoKey}` : r.kind === "STEPS" ? "👣 Шаги и дистанция" : `${type.emoji} ${type.title}`}
                             </span>
                             {r.steps ? <span className="text-fgm">{r.steps.toLocaleString("ru-RU")} шагов</span> : null}
+                            {(r.outdoorSteps || r.outdoorMeters) ? <span className="text-fgm">На улице: {formatOutdoorTotals(r.outdoorSteps, r.outdoorMeters)}</span> : null}
                             <span className={`chip ${st.cls}`}>{st.label}</span>
                             {r.source === "TELEGRAM" && <TelegramMark link={r.link} />}
                           </div>
@@ -146,7 +148,7 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
           <ul className="divide-y divide-line text-sm">
             {adjustments.map((a) => (
               <li key={a.id} className="flex gap-4 px-5 py-3">
-                <span className={`w-16 shrink-0 font-bold ${a.delta >= 0 ? "text-ok" : "text-danger"}`}>{a.delta >= 0 ? "+" : ""}{a.delta} 🎃</span>
+                <span className={`w-16 shrink-0 font-bold ${a.delta >= 0 ? "text-ok" : "text-danger"}`}>{a.delta >= 0 ? "+" : ""}{a.delta} ❄️</span>
                 <span>{a.comment}</span>
               </li>
             ))}

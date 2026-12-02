@@ -15,6 +15,7 @@
  */
 import "dotenv/config";
 import { prisma, TelegramLinkStatus } from "@/lib/db";
+import { getActiveQuest, questDates } from "@/lib/quest";
 import { LIMITS, botConfig } from "@/lib/bot/config";
 import { parseStoredExtraction, saveFromExtraction, type Deps } from "@/lib/bot/ingest";
 import { OpenAiCompatLlm, RateLimiter } from "@/lib/bot/llm";
@@ -34,6 +35,8 @@ async function main() {
 
   const stored = parseStoredExtraction(link.extraction);
   if (!stored?.resolvedDate) throw new Error(`link ${link.id} has no stored extraction — rerun it through the pipeline instead`);
+  const { start, end } = questDates(await getActiveQuest());
+  if (stored.resolvedDate < start || stored.resolvedDate > end) throw new Error(`link ${link.id} belongs to a different season`);
   if (!link.userId) throw new Error(`link ${link.id} has no linked user`);
 
   console.log(`${link.id}  ${stored.resolvedDate}  «${(stored.text ?? "").replace(/\s+/g, " ").slice(0, 60)}»`);

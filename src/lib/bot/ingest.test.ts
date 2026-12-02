@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseStoredExtraction, pickActivities, savedActivities } from "./ingest";
+import { parseStoredExtraction, savedActivities } from "./ingest";
 
 const stored = {
   is_report: true, confidence: 0.9, date: null, steps: null, bingo_key: null, bingo_explicit: false, bingo_confidence: 0,
@@ -17,15 +17,5 @@ describe("parseStoredExtraction", () => {
   it("keeps the array form as is", () => {
     const e = parseStoredExtraction({ ...stored, activity_types: ["run", "yoga"], savedActivityTypes: ["run", "yoga"] });
     expect(savedActivities(e!)).toEqual(["run", "yoga"]);
-  });
-});
-
-describe("pickActivities", () => {
-  const e = { ...stored, activity_types: [] as string[] };
-  it("files an activity-less confident report as «other» unless steps or bingo carry it", () => {
-    expect(pickActivities(e, false)).toEqual(["other"]);
-    expect(pickActivities(e, true)).toEqual([]);
-    expect(pickActivities({ ...e, steps: 8000 }, false)).toEqual([]);
-    expect(pickActivities({ ...e, activity_types: ["run", "yoga"] }, true)).toEqual(["run", "yoga"]);
   });
 });

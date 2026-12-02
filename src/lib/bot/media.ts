@@ -1,5 +1,6 @@
 /** Downloads Telegram media into UPLOAD_DIR as proof files and picks small images for the LLM. */
 import { saveProofBytes } from "@/lib/upload";
+import { GPX_MIME, isGpxTrack } from "@/lib/media";
 import { LIMITS } from "./config";
 import type { TelegramApi, TgMessage, TgPhotoSize } from "./telegram-api";
 
@@ -39,7 +40,8 @@ const isVideoMime = (m: string | undefined) => !!m && m.startsWith("video/");
 
 /**
  * Photo: largest size → proof; ≤800 px size → LLM image (downloaded once when both are the same size).
- * Video / video document: downloaded as proof if ≤ 20 MB, else `tooLarge`; thumbnail → LLM image.
+ * Videos, round video notes and GPX tracks use Telegram's 20 MB download limit.
+ * A video thumbnail can be used for recognition; a track is stored as proof only.
  * The caller enforces LIMITS.maxPhotos across an album.
  */
 export async function saveTelegramMedia(api: TelegramApi, m: TgMessage): Promise<{ proofUrls: string[]; images: LlmImage[]; tooLarge: boolean }> {
@@ -60,20 +62,22 @@ export async function saveTelegramMedia(api: TelegramApi, m: TgMessage): Promise
     }
   }
 
-  const video = m.video ?? (isVideoMime(m.document?.mime_type) ? m.document : undefined);
-  if (video) {
-    if (video.file_size !== undefined && video.file_size > LIMITS.videoMaxBytes) tooLarge = true;
+  const track = isGpxTrack(m.document?.file_name, m.document?.mime_type) ? m.document : undefined;
+  const video = m.video ?? m.video_note ?? (isVideoMime(m.document?.mime_type) ? m.document : undefined);
+  const attachment = track ?? video;
+  if (attachment) {
+    if (attachment.file_size !== undefined && attachment.file_size > LIMITS.videoMaxBytes) tooLarge = true;
     else {
       try {
-        const file = await fetchFile(api, video.file_id, video.mime_type ?? "video/mp4");
-        if (file) proofUrls.push(await saveProofBytes(file.data, file.mime));
+        const file = await fetchFile(api, attachment.file_id, track ? GPX_MIME : attachment.mime_type ?? "video/mp4");
+        if (file) proofUrls.push(await saveProofBytes(file.data, track ? GPX_MIME : file.mime));
       } catch (e) {
         // Telegram refuses getFile for files > 20 MB ("file is too big") when file_size was absent.
         if (/too big/i.test(e instanceof Error ? e.message : String(e))) tooLarge = true;
         else throw e;
       }
     }
-    if (video.thumbnail) {
+    if (!track && video?.thumbnail) {
       const thumb = await fetchFile(api, video.thumbnail.file_id, "image/jpeg");
       if (thumb && isImageMime(thumb.mime)) images.push({ mime: thumb.mime, data: thumb.data });
     }

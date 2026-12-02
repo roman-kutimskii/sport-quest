@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { inspect } from "node:util";
 import { TelegramApi, TelegramApiError, UpdateSchema, escapeHtml, isForwarded, mediaKinds, messageText, parseCommand, type TgMessage } from "./telegram-api";
 
-const GROUP = { id: -1001234567890, title: "Осенний квест", type: "supergroup", is_forum: true };
+const GROUP = { id: -1001234567890, title: "Зимний квест", type: "supergroup", is_forum: true };
 
 it("reports proxy connection failures for Bot API and file downloads without leaking tokens", async () => {
   const api = new TelegramApi({ token: "BOT_SECRET", proxyUrl: "http://user:PROXY_SECRET@127.0.0.1:18080",
@@ -57,6 +57,13 @@ describe("UpdateSchema", () => {
     expect(mediaKinds(v)).toEqual(["video"]);
     expect(v.video!.file_size).toBeGreaterThan(20 * 1024 * 1024);
     expect(v.video!.thumbnail?.file_id).toBe("m");
+
+    const note = UpdateSchema.parse({ update_id: 11, message: {
+      message_id: 17, chat: GROUP, date: 1757000900,
+      video_note: { file_id: "vn", file_unique_id: "uvn", length: 240, duration: 5, thumbnail: photo[1] },
+    } }).message!;
+    expect(mediaKinds(note)).toEqual(["video"]);
+    expect(note.video_note?.thumbnail?.file_id).toBe("m");
 
     expect(isForwarded(UpdateSchema.parse(fixtures.forwarded).message!)).toBe(true);
     expect(isForwarded(UpdateSchema.parse(fixtures.text).message!)).toBe(false);

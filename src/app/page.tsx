@@ -4,7 +4,7 @@ import { getActiveQuest, getLeaderboard, questDates } from "@/lib/quest";
 import { daysBetween, formatRuDate } from "@/lib/scoring/dates";
 import { BINGO_TASKS } from "@/lib/bingo";
 import type { DayInfo } from "@/lib/scoring";
-import { Invulnerable, Pumpkins, StreakBadge } from "@/components/pumpkins";
+import { formatOutdoorTotals, Icebreaker, Snowflakes, StreakBadge } from "@/components/snowflakes";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ export default async function Home() {
         <div className="bg-gradient-to-r from-accent/15 via-transparent to-leaf/15 p-5 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-bold sm:text-3xl">🍂 Операция «Анти-плед»</h1>
+              <h1 className="text-2xl font-bold sm:text-3xl">❄️ {quest.title}</h1>
               <p className="mt-1 text-sm text-fgm">
                 {formatRuDate(start)} – {formatRuDate(end)} · день {Math.min(Math.max(dayNo, 1), totalDays)} из {totalDays}
               </p>
@@ -74,16 +74,16 @@ export default async function Home() {
                   <Link href={`/u/${r.user.id}`} className="flex min-w-0 flex-1 items-center gap-2 font-semibold">
                     <span className="shrink-0 text-xl" aria-hidden>{r.user.avatarEmoji}</span>
                     <span className="truncate">{r.user.name}</span>
-                    <Invulnerable until={r.score.invulnerableUntil} />
+                    <Icebreaker until={r.score.icebreakerUntil} />
                     {r.pendingCount > 0 && <span className="chip bg-warn-soft text-fg" title="Отчётов на проверке">⏳ {r.pendingCount}</span>}
                   </Link>
-                  <span className="shrink-0 text-base"><Pumpkins n={r.score.total} /></span>
+                  <span className="shrink-0 text-base"><Snowflakes n={r.score.total} /></span>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-8 text-xs text-fgm">
                   <span className="whitespace-nowrap">Дни: <b className="tabular-nums text-fg">{r.score.activeDayCount}</b></span>
                   <StreakBadge n={r.score.currentStreak} />
                   <span className="whitespace-nowrap">Бинго: <b className="tabular-nums text-fg">{r.score.bingoCompleted.length}</b>/{BINGO_TASKS.length}</span>
-                  <span className="whitespace-nowrap">Шаги: <b className="tabular-nums text-fg">{r.score.totalSteps.toLocaleString("ru-RU")}</b></span>
+                  <span className="whitespace-nowrap">На улице: <b className="tabular-nums text-fg">{formatOutdoorTotals(r.score.totalOutdoorSteps, r.score.totalOutdoorMeters)}</b></span>
                   <WeekStrip week={weekCells(r.score.dayMap, today)} />
                 </div>
               </li>
@@ -100,11 +100,11 @@ export default async function Home() {
               <tr>
                 <th className="px-4 py-2">#</th>
                 <th className="px-2 py-2">Участник</th>
-                <th className="px-2 py-2 text-right">🎃 Всего</th>
+                <th className="px-2 py-2 text-right">❄️ Всего</th>
                 <th className="px-2 py-2 text-right">Дни</th>
                 <th className="px-2 py-2">Стрик</th>
                 <th className="px-2 py-2">Бинго</th>
-                <th className="px-2 py-2 text-right">Шаги</th>
+                <th className="px-2 py-2 text-right">На улице пешком и бегом</th>
                 <th className="px-2 py-2">Неделя</th>
               </tr>
             </thead>
@@ -118,18 +118,18 @@ export default async function Home() {
                       <Link href={`/u/${r.user.id}`} className="flex items-center gap-2 font-semibold hover:underline">
                         <span className="text-xl" aria-hidden>{r.user.avatarEmoji}</span>
                         <span>{r.user.name}</span>
-                        <Invulnerable until={r.score.invulnerableUntil} />
+                        <Icebreaker until={r.score.icebreakerUntil} />
                         {r.pendingCount > 0 && <span className="chip bg-warn-soft text-fg" title="Отчётов на проверке">⏳ {r.pendingCount}</span>}
                       </Link>
                     </td>
-                    <td className="px-2 py-3 text-right text-base"><Pumpkins n={r.score.total} /></td>
+                    <td className="px-2 py-3 text-right text-base"><Snowflakes n={r.score.total} /></td>
                     <td className="px-2 py-3 text-right tabular-nums">{r.score.activeDayCount}</td>
                     <td className="px-2 py-3"><StreakBadge n={r.score.currentStreak} /></td>
                     <td className="px-2 py-3 tabular-nums">
                       <span className="font-semibold">{r.score.bingoCompleted.length}</span>
                       <span className="text-fgm">/{BINGO_TASKS.length}</span>
                     </td>
-                    <td className="px-2 py-3 text-right tabular-nums">{r.score.totalSteps.toLocaleString("ru-RU")}</td>
+                    <td className="px-2 py-3 text-right tabular-nums">{formatOutdoorTotals(r.score.totalOutdoorSteps, r.score.totalOutdoorMeters)}</td>
                     <td className="px-2 py-3">
                       <WeekStrip week={weekCells(r.score.dayMap, today)} />
                     </td>

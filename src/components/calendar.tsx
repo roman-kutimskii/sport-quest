@@ -1,9 +1,10 @@
+import { BINGO_TASKS } from "@/lib/bingo";
 import type { ScoreBreakdown } from "@/lib/scoring";
 import { addDays } from "@/lib/scoring/dates";
 
 const MONTHS_NOM = ["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
 
-/** Sep–Nov calendar heatmap built from dayMap. */
+/** Season calendar heatmap built from dayMap. */
 export function QuestCalendar({ start, end, today, dayMap }: { start: string; end: string; today: string; dayMap: ScoreBreakdown["dayMap"] }) {
   const months: { label: string; cells: (string | null)[] }[] = [];
   let cursor = start.slice(0, 7);
@@ -32,10 +33,11 @@ export function QuestCalendar({ start, end, today, dayMap }: { start: string; en
               const future = d > today;
               const cls = !inRange ? "opacity-20 bg-muted"
                 : future ? "bg-muted/60 border border-dashed border-line"
-                : cell?.active ? (cell.awards.length ? "bg-accent-strong text-white" : "bg-accent text-white")
+                : cell?.active ? (cell.awards.length ? "bg-accent-strong text-on-accent" : "bg-accent text-on-accent")
                 : cell?.pending ? "bg-warn-soft"
                 : "bg-muted";
-              const title = [d, cell?.active ? "активный день" : cell?.pending ? "на проверке" : "", cell?.bingoKey ? `бинго: ${cell.bingoKey}` : "", ...(cell?.awards ?? []).map((a) => `бонус ${a}`), cell?.steps ? `${cell.steps} шагов` : ""].filter(Boolean).join(" · ");
+              const bingo = BINGO_TASKS.find((task) => task.key === cell?.bingoKey);
+              const title = [d, cell?.active ? "активный день" : cell?.pending ? "на проверке" : "", bingo?.title, ...(cell?.awards ?? []).map((a) => `стрик 🔥 ${a.replace("STREAK_", "")}`), cell?.steps ? `${cell.steps} шагов` : ""].filter(Boolean).join(" · ");
               return (
                 <div key={d} title={title} className={`relative flex aspect-square items-center justify-center rounded-md text-[11px] font-medium ${cls} ${d === today ? "ring-2 ring-accent ring-offset-1 ring-offset-bg" : ""}`}>
                   {Number(d.slice(-2))}

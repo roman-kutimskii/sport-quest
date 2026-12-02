@@ -9,7 +9,7 @@
 
 /** What `saveFromExtraction` produced, reduced to what the acknowledgement depends on. */
 export type SaveOutcome = {
-  /** The day already had an activity, so the report added no 🎃. */
+  /** The day already had an activity, so the report earned no daily snowflake. */
   dayAlreadyActive: boolean;
   /** A bingo the LLM is unsure about: the reply carries the «Да, бинго» button. */
   bingoOffer: boolean;

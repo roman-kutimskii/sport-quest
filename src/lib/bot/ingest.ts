@@ -6,12 +6,12 @@
  */
 import { z } from "zod";
 import { prisma, Prisma, ReportKind, ReportSource, ReportStatus, TelegramLinkStatus, type TelegramLink } from "@/lib/db";
-import { activityLabel, BINGO_KEYS, BINGO_TASKS } from "@/lib/bingo";
+import { activityLabel, BINGO_KEYS, BINGO_TASKS, bingoProofKind } from "@/lib/bingo";
 import { createReport } from "@/lib/reports/create";
 import { getActiveQuest, getUserBreakdown, questDates, type Quest } from "@/lib/quest";
 import { LIMITS, REACTIONS, type BotConfig } from "./config";
 import { dateInTz, timeInTz } from "./dates";
-import { ExtractionSchema, decide, extractReport, resolveDate, type Extraction } from "./extraction";
+import { ExtractionSchema, decide, extractReport, hasReportMetrics, resolveDate } from "./extraction";
 import { displayName, findLinkedUser, linkSender, resolveMentions } from "./identity";
 import { buildAskKeyboard, buildSavedKeyboard } from "./keyboards";
 import type { LlmClient, RateLimiter } from "./llm";
@@ -116,6 +116,7 @@ async function runPipeline(deps: Deps, link: TelegramLink): Promise<void> {
   const quest = await getActiveQuest();
   const { start, end, today } = questDates(quest);
   const messageDate = dateInTz(m.date, cfg.timezone);
+  if (messageDate < start) return finish(link.id, TelegramLinkStatus.SKIPPED, "date:outside");
   const messageTime = timeInTz(m.date, cfg.timezone);
 
   const messages = await albumMessages(link, m);
@@ -156,8 +157,8 @@ async function runPipeline(deps: Deps, link: TelegramLink): Promise<void> {
     images,
   );
 
-  const hasMedia = kinds.length > 0;
-  const decision = decide(extraction, { hasMedia });
+  const hasMedia = proofUrls.length > 0;
+  const decision = decide(extraction, proofUrls.map((url) => bingoProofKind(url)));
   const resolved = resolveDate(extraction, messageDate, start, end, today);
   const stored: StoredExtraction = {
     ...extraction,
@@ -215,12 +216,6 @@ async function runPipeline(deps: Deps, link: TelegramLink): Promise<void> {
   await saveFromExtraction(deps, { ...link, userId: user.id }, stored, { quiet });
 }
 
-/** A confident report with neither an activity nor steps nor bingo is still «something» — file it as «Другое». */
-export function pickActivities(e: Extraction, withBingo: boolean): string[] {
-  if (e.activity_types.length) return e.activity_types;
-  return e.steps || withBingo ? [] : ["other"];
-}
-
 /** What a saved link recorded as its activity list (tolerates rows written before the array form). */
 export function savedActivities(e: StoredExtraction): string[] {
   return e.savedActivityTypes ?? (e.savedActivityType ? [e.savedActivityType] : []);
@@ -242,10 +237,11 @@ export function renderSavedText(
     dayAlreadyActive: p.dayAlreadyActive,
     total: p.total,
     streak: p.streak,
-    steps: e.steps,
+    steps: e.steps ?? e.outdoor_steps,
+    outdoorMeters: e.outdoor_meters,
     bingoSaved: saved ? { emoji: saved.emoji, title: saved.title } : null,
     bingoOffer: offer ? { emoji: offer.emoji, title: offer.title } : null,
-    bingoNeedsPhoto: needs ? { title: needs.title } : null,
+    bingoNeedsPhoto: needs ? { key: needs.key, title: needs.title } : null,
     videoTooLarge: e.videoTooLarge,
     summary: e.summary_ru,
   });
@@ -294,25 +290,35 @@ export async function saveFromExtraction(
   }
 
   const quest = await getActiveQuest();
-  const decision = decide(stored, { hasMedia: stored.hasMedia });
+  const { start, end } = questDates(quest);
+  if (stored.resolvedDate < start || stored.resolvedDate > end) throw new Error("Дата вне сроков текущего квеста");
+  const decision = decide(stored, stored.proofUrls.map((url) => bingoProofKind(url)));
 
   const base = {
-    userId, quest, date: stored.resolvedDate, steps: stored.steps, comment: stored.text, proofUrls: stored.proofUrls,
+    userId, quest, date: stored.resolvedDate, steps: stored.steps, outdoorSteps: stored.outdoor_steps, outdoorMeters: stored.outdoor_meters, comment: stored.text, proofUrls: stored.proofUrls,
     source: ReportSource.TELEGRAM, linkId: link.id, mergeSameDayActivity: true,
   };
   let bingoKey = decision.bingo === "save" ? stored.bingo_key : null;
-  let activityTypes = pickActivities(stored, bingoKey !== null);
-  let res = await createReport({ ...base, activityTypes, bingoKey });
-  if (!res.ok && bingoKey) {
-    // Bingo already closed / another bingo that day: keep the activity, drop the bingo silently.
+  const activityTypes = stored.activity_types;
+  const hasBaseReport = activityTypes.length > 0 || hasReportMetrics(stored);
+  let res = hasBaseReport || bingoKey ? await createReport({ ...base, activityTypes, bingoKey }) : null;
+  if (res && !res.ok && bingoKey && hasBaseReport) {
+    // A duplicate bingo must not discard a qualifying activity or recorded outdoor distance.
     bingoKey = null;
-    activityTypes = pickActivities(stored, false);
-    res = await createReport({ ...base, activityTypes, bingoKey: null });
+    res = await createReport({ ...base, activityTypes });
   }
-  if (!res.ok) throw new Error(`createReport: ${res.error}`);
+  if (res && !res.ok) {
+    if (hasBaseReport) throw new Error(`createReport: ${res.error}`);
+    await finish(link.id, TelegramLinkStatus.SKIPPED, res.error);
+    return stored;
+  }
 
-  const dayAlreadyActive = res.existingActivity !== undefined;
-  const bingoOffer = !bingoKey && decision.bingo === "offer" ? stored.bingo_key : null;
+  const dayAlreadyActive = res?.existingActivity?.kind === ReportKind.ACTIVITY;
+  const bingoOffer = decision.bingo === "offer" ? stored.bingo_key : null;
+  if (!res && (opts.quiet || (!bingoOffer && !decision.bingoNeedsPhotoNote))) {
+    await finish(link.id, TelegramLinkStatus.SKIPPED, "Нет подтверждённой активности или задания бинго");
+    return stored;
+  }
 
   const ack = decideAck(
     { dayAlreadyActive, bingoOffer: bingoOffer !== null, bingoNeedsPhoto: decision.bingoNeedsPhotoNote, videoTooLarge: stored.videoTooLarge },
@@ -346,10 +352,11 @@ export async function saveFromExtraction(
   }
 
   const next: StoredExtraction = { ...stored, savedActivityTypes: activityTypes, dayAlreadyActive, bingoSaved: bingoKey !== null };
+  const status = res ? TelegramLinkStatus.SAVED : bingoOffer ? TelegramLinkStatus.ASKED : TelegramLinkStatus.SKIPPED;
   await prisma.telegramLink.update({
     where: { id: link.id },
-    data: { status: TelegramLinkStatus.SAVED, replyMessageId, extraction: toJson(next), processedAt: new Date(), error: null },
+    data: { status, replyMessageId, extraction: toJson(next), processedAt: new Date(), error: null },
   });
-  log(link.id, `SAVED ${res.created.length} report(s)${dayAlreadyActive ? " (day already active)" : ""}${bingoKey ? ` bingo=${bingoKey}` : ""}`);
+  log(link.id, `${status} ${res?.created.length ?? 0} report(s)${dayAlreadyActive ? " (day already active)" : ""}${bingoKey ? ` bingo=${bingoKey}` : ""}`);
   return next;
 }

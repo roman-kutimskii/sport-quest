@@ -15,7 +15,7 @@ import { addDays, toDateStr } from "@/lib/scoring/dates";
 import { handleCallback } from "@/lib/bot/callbacks";
 import { handleCommand } from "@/lib/bot/commands";
 import { LIMITS, botConfig } from "@/lib/bot/config";
-import { nowInTz, periodKey, weekBounds } from "@/lib/bot/dates";
+import { dateInTz, nowInTz, periodKey, weekBounds } from "@/lib/bot/dates";
 import { computeDigest, renderDigest, type DigestInput } from "@/lib/bot/digest";
 import { errorMessage, processLink, type Deps } from "@/lib/bot/ingest";
 import { OpenAiCompatLlm, RateLimiter } from "@/lib/bot/llm";
@@ -34,7 +34,7 @@ const logError = (msg: string, e?: unknown) => console.error(`[bot] ${new Date()
 
 /** Command menu registered with Telegram at startup (spec §2.5). */
 const BOT_COMMANDS = [
-  { command: "me", description: "Мои тыковки, стрик, бинго и шаги" },
+  { command: "me", description: "Мои снежинки, стрик, бинго и шаги" },
   { command: "top", description: "Топ-10 таблицы лидеров" },
   { command: "help", description: "Что умеет бот" },
 ];
@@ -132,8 +132,8 @@ async function storeMessage(deps: Deps, m: TgMessage): Promise<void> {
 /**
  * A caption added by editing a message (Telegram delivers it as `edited_message`). Only the narrow
  * case is reprocessed: the message had NO text when the pipeline ran and the edit gave it one — the
- * bot judged such a message on the photo alone and never saw the words («… + „Лифтофобия“ поднялся
- * на 8 этаж пешком» added a few hours later). An edit of a message that already had text is
+ * bot judged such a message on the photo alone and missed the bingo named in the caption.
+ * An edit of a message that already had text is
  * ignored, so fixing a typo never re-files a report.
  *
  * Reprocessing undoes the first pass (its reports and the bot's reply) and puts the row back to
@@ -146,10 +146,17 @@ async function handleEdit(deps: WorkerDeps, m: TgMessage): Promise<void> {
   const edited = await prisma.telegramLink.findUnique({ where: { chatId_messageId: { chatId, messageId: m.message_id } } });
   if (!edited || edited.text) return; // not ours, or it already had a caption
 
+  // A late caption must never undo a report from a previous quest.
+  const quest = await getActiveQuest();
+  const { start } = questDates(quest);
+  const originalDate = dateInTz(m.date, quest.timezone);
+  if (originalDate < start) return;
+
   // The caption may land on any message of an album; the pipeline runs on the primary row.
   const link = edited.error === ALBUM_SIBLING && edited.mediaGroupId
     ? await prisma.telegramLink.findFirst({ where: { chatId, mediaGroupId: edited.mediaGroupId, error: { not: ALBUM_SIBLING } } })
     : edited;
+  if (link && await prisma.report.count({ where: { linkId: link.id, questId: { not: quest.id } } })) return;
   await prisma.telegramLink.update({ where: { id: edited.id }, data: { text, update: m as unknown as Prisma.InputJsonValue } });
   if (!link || link.status === TelegramLinkStatus.UNDONE) return; // sibling without a primary, or cancelled on purpose
   if (link.status === TelegramLinkStatus.RECEIVED || inFlight.has(link.id)) {
@@ -285,13 +292,14 @@ async function markFailed(rows: Outbox[], e: unknown): Promise<void> {
   logError(`outbox ${rows.map((r) => r.id).join(",")} attempt failed`, e);
 }
 
-async function buildDigestInput(deps: Deps, payload: z.infer<typeof DigestPayload>): Promise<DigestInput> {
+async function buildDigestInput(deps: Deps, payload: z.infer<typeof DigestPayload>): Promise<DigestInput | null> {
   const { cfg } = deps;
   const quest = await getActiveQuest();
   const { start, end, today } = questDates(quest);
   const now = new Date();
   const manual = payload.manual ?? false;
   const week = (manual ? null : weekFromPeriodKey(payload.periodKey)) ?? weekBounds(today);
+  if (!manual && (week.sunday < start || week.monday > end)) return null;
   // Scheduled runs cut off at the configured weekday/hour of that week; manual runs use «now».
   const digestDate = addDays(week.monday, (cfg.digest.weekday + 6) % 7);
   const cutoffAt = manual ? now : zonedTimeToUtc(digestDate, cfg.digest.hour, 0, cfg.timezone);
@@ -315,7 +323,7 @@ async function buildDigestInput(deps: Deps, payload: z.infer<typeof DigestPayloa
     today: today < week.sunday ? today : week.sunday,
     users: users.map((u) => ({
       id: u.id, name: u.name, avatarEmoji: u.avatarEmoji, isActive: u.isActive,
-      reports: u.reports.map((r) => ({ id: r.id, kind: r.kind, date: toDateStr(r.date), status: r.status, bingoKey: r.bingoKey, steps: r.steps })),
+      reports: u.reports.map((r) => ({ id: r.id, kind: r.kind, date: toDateStr(r.date), status: r.status, bingoKey: r.bingoKey, steps: r.steps, outdoorSteps: r.outdoorSteps, outdoorMeters: r.outdoorMeters })),
       adjustments: u.adjustments.map((a) => ({ delta: a.delta })),
     })),
   };
@@ -340,6 +348,7 @@ async function digestComment(deps: Deps, rendered: string): Promise<string | nul
 
 async function sendDigest(deps: Deps, row: Outbox, payload: z.infer<typeof DigestPayload>): Promise<void> {
   const input = await buildDigestInput(deps, payload);
+  if (!input) return; // A queued digest may belong to a previous season.
   const data = computeDigest(input);
   const siteUrl = deps.cfg.publicUrl;
   let text = renderDigest(data, { siteUrl });
@@ -401,8 +410,11 @@ async function scheduleTick(deps: Deps): Promise<void> {
     const key = periodKey(tz.date);
     const last = await getState<string>(STATE_KEYS.lastDigest);
     if (last !== key) {
-      await enqueueDigest(key, cfg.groupChatId, cfg.groupThreadId);
-      if (cfg.mode !== "live") await setState(STATE_KEYS.lastDigest, key); // the drain drops it anyway in shadow
+      const { start, end } = questDates(await getActiveQuest());
+      if (tz.date >= start && tz.date <= end) {
+        await enqueueDigest(key, cfg.groupChatId, cfg.groupThreadId);
+        if (cfg.mode !== "live") await setState(STATE_KEYS.lastDigest, key);
+      }
     }
   }
 

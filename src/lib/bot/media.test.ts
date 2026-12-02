@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { mimeFromFilePath, pickPhotoSizes, saveTelegramMedia } from "./media";
@@ -85,5 +85,29 @@ describe("saveTelegramMedia", () => {
     const r = await saveTelegramMedia(api, { ...base, video: { file_id: "v", file_size: 1024, mime_type: "video/mp4" } } as TgMessage);
     expect(r.proofUrls[0]).toMatch(/\.mp4$/);
     expect(r.images).toEqual([]);
+  });
+
+  it("saves round video notes as proof and sends their thumbnail for recognition", async () => {
+    const { api, downloads } = stubApi();
+    const r = await saveTelegramMedia(api, { ...base, video_note: { file_id: "v", thumbnail: sizes[1] } });
+    expect(downloads).toEqual(["videos/file_9.mp4", "photos/m.jpg"]);
+    expect(r.proofUrls[0]).toMatch(/\.mp4$/);
+    expect(r.images[0].data.toString()).toBe("data:photos/m.jpg");
+  });
+
+  it.each([
+    { file_name: "training.GPX", mime_type: "application/octet-stream" },
+    { mime_type: "application/gpx+xml" },
+  ])("stores a GPX document as track evidence", async (document) => {
+    const track = Buffer.from('<gpx version="1.1"><trk/></gpx>');
+    const api = {
+      getFile: async () => ({ file_path: "documents/file_10.bin" }),
+      downloadFile: async () => track,
+    } as unknown as TelegramApi;
+    const r = await saveTelegramMedia(api, { ...base, document: { file_id: "gpx", ...document, thumbnail: sizes[1] } });
+    expect(r.images).toEqual([]);
+    expect(r.proofUrls).toHaveLength(1);
+    expect(r.proofUrls[0]).toMatch(/\.gpx$/);
+    expect(await readFile(path.join(dir, path.basename(r.proofUrls[0])))).toEqual(track);
   });
 });
