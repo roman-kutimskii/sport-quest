@@ -10,6 +10,7 @@ under these names, and the runner will pick them up. A case whose fixtures are m
 | `workout-flexibility.png` | A workout summary with **no step count**: 131/173 kcal, 00:24:13, 86 / 119 BPM. |
 | `photo-workout.jpg` | An ordinary training photo with no text on it (gym, a run, a bike) — the caption-less case must be judged from the image alone. |
 | `streak-congrats.png` | An app «Congrats!» screen: 21 exercises, 15 minutes, 1 day completed — no steps. |
+| `segmented-workout.jpg` | December 8 indoor workout history with four treadmill segments (7:00, 17:24, 3:03, 5:00) and 19:44 of conditioning. |
+| `workout-19m54s.jpg` | December 9 functional workout summary showing one session of 19:54. |
 
-The point of the last two is negative: kcal, BPM, minutes and exercise counts must never be read
-as steps (extraction prompt rule 4).
+Workout screenshots also check that kcal, BPM, minutes and exercise counts stay out of the steps field.

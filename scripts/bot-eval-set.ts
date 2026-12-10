@@ -84,6 +84,21 @@ export const EVAL_SET: EvalCase[] = [
   { text: "Пробежка в парке 25 минут при −3 °C, селфи", mediaKinds: ["photo"], expect: { is_report: true, bingo_key: null } },
   { text: "Зарядка всего 15 минут", expect: { is_report: false } },
 
+  // Apply the 20-minute minimum to the active time of one workout.
+  { text: "Сегодня на дорожке часы разбили пробежку на отрезки 07:00, 17:24, 03:03 и 05:00.", expect: { is_report: true, band: "save", activity_types: ["run"] } },
+  { text: "Моя тренировка: бег на дорожке 08:15, сразу после — велотренажёр 11:45.", expect: { is_report: true, band: "save", activity_types: ["run", "bike"] } },
+  { text: "Комплекс дома занял 19 минут 54 секунды.", expect: { is_report: false } },
+  { text: "Бегал на дорожке 18 минут всего: два отрезка по 9 минут, между ними 5 минут отдыха.", expect: { is_report: false } },
+  { text: "Вчера крутил педали дома 12 минут, сегодня ещё 12 минут.", expect: { is_report: false } },
+  {
+    text: "Побегал, офп ну и походил)", mediaKinds: ["photo"], images: ["segmented-workout.jpg"], messageDate: "2026-12-08",
+    expect: { is_report: true, band: "save", activity_types: ["run", "other"], date: "2026-12-08", steps: null, outdoor_meters: null, bingo_key: null },
+  },
+  {
+    text: "Сегодняшний комплекс", mediaKinds: ["photo"], images: ["workout-19m54s.jpg"], messageDate: "2026-12-09",
+    expect: { is_report: false },
+  },
+
   // Mentions do not award a winter bingo. Only explicit outdoor on-foot totals count for the Yeti title.
   { text: "Пробежали 5 км по парку с @masha за полчаса ❄️", mentions: [MASHA], expect: { is_report: true, activity_types: ["run"], outdoor_meters: 5000, outdoor_steps: null, bingo_key: null } },
   { text: "Прогулялся по набережной: 11 000 шагов на улице, 7,5 км", expect: { is_report: true, activity_types: ["walk"], steps: 11000, outdoor_steps: 11000, outdoor_meters: 7500 } },

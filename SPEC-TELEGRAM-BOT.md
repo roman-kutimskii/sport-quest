@@ -44,7 +44,9 @@ buttons **[decided]**:
 ```
 
 - **Activity** earns 1 ❄️ per active day. The winter rules require at least 20 minutes of
-  physical activity. A brisk walk qualifies from 10,000 steps. The model can extract winter
+  physical activity in one workout. When a tracker splits a workout into segments, sum the
+  active time across exercises and count duplicated entries once. A brisk walk qualifies from
+  10,000 steps. The model can extract winter
   sports such as skiing, skating and snowboarding.
 - **Bingo** is saved without confirmation only when the author *names* the task in the text
   («Снежный скульптор», «слепил снеговика на прогулке», «насыпала семечки в кормушку»)
