@@ -77,7 +77,7 @@ export function LogForm({ min, max, doneBingo, bingoDates, activeDays }: Props) 
 
       <fieldset className="space-y-3">
         <legend className="label">Активность <span className="font-normal text-fgm">— можно выбрать несколько</span></legend>
-        <p className="text-xs text-fgm">Отметь нагрузку от 20 минут. Для бодрой прогулки нужно пройти от 10 000 шагов. За день активности начисляется 1 ❄️.</p>
+        <p className="text-xs text-fgm">Отметь тренировку любой длительности. Для бодрой прогулки нужно пройти от 10 000 шагов. За день активности начисляется 1 ❄️.</p>
         {bingoKey && <p className="text-xs text-fgm">Бинго засчитывает день активности. Если была тренировка, отметь её для статистики.</p>}
         <div className="grid grid-cols-3 gap-2">
           {ACTIVITY_TYPES.map((t) => (

@@ -82,21 +82,21 @@ export const EVAL_SET: EvalCase[] = [
   { text: "На лыжах катался ровно 20 минут", mediaKinds: ["photo"], expect: { is_report: true, activity_types: ["ski"], bingo_key: null } },
   { text: "25 минут на сноуборде", mediaKinds: ["photo"], expect: { is_report: true, activity_types: ["snowboard"], bingo_key: null } },
   { text: "Пробежка в парке 25 минут при −3 °C, селфи", mediaKinds: ["photo"], expect: { is_report: true, bingo_key: null } },
-  { text: "Зарядка всего 15 минут", expect: { is_report: false } },
+  { text: "Зарядка всего 15 минут", expect: { is_report: true, band: "save" } },
 
-  // Apply the 20-minute minimum to the active time of one workout.
+  // Short and segmented workouts earn the same daily credit.
   { text: "Сегодня на дорожке часы разбили пробежку на отрезки 07:00, 17:24, 03:03 и 05:00.", expect: { is_report: true, band: "save", activity_types: ["run"] } },
   { text: "Моя тренировка: бег на дорожке 08:15, сразу после — велотренажёр 11:45.", expect: { is_report: true, band: "save", activity_types: ["run", "bike"] } },
-  { text: "Комплекс дома занял 19 минут 54 секунды.", expect: { is_report: false } },
-  { text: "Бегал на дорожке 18 минут всего: два отрезка по 9 минут, между ними 5 минут отдыха.", expect: { is_report: false } },
-  { text: "Вчера крутил педали дома 12 минут, сегодня ещё 12 минут.", expect: { is_report: false } },
+  { text: "Комплекс дома занял 19 минут 54 секунды.", expect: { is_report: true, band: "save", activity_types: ["home"] } },
+  { text: "Бегал на дорожке 18 минут всего: два отрезка по 9 минут, между ними 5 минут отдыха.", expect: { is_report: true, band: "save", activity_types: ["run"] } },
+  { text: "Покрутил педали на велотренажёре всего минуту.", expect: { is_report: true, band: "save", activity_types: ["bike"] } },
   {
     text: "Побегал, офп ну и походил)", mediaKinds: ["photo"], images: ["segmented-workout.jpg"], messageDate: "2026-12-08",
     expect: { is_report: true, band: "save", activity_types: ["run", "other"], date: "2026-12-08", steps: null, outdoor_meters: null, bingo_key: null },
   },
   {
     text: "Сегодняшний комплекс", mediaKinds: ["photo"], images: ["workout-19m54s.jpg"], messageDate: "2026-12-09",
-    expect: { is_report: false },
+    expect: { is_report: true, band: "save", date: "2026-12-09", steps: null, bingo_key: null },
   },
 
   // Mentions do not award a winter bingo. Only explicit outdoor on-foot totals count for the Yeti title.

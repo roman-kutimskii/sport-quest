@@ -37,9 +37,8 @@ Quest range: 2026-12-01 to 2027-02-28 inclusive.
 A day is *active* if at least one approved activity report exists for that date.
 Multiple activities on one day still give exactly 1 ❄️.
 
-Any physical activity of at least 20 minutes qualifies. For a workout recorded in segments,
-add their active durations across exercises and apply the threshold once to the whole workout.
-Outdoor examples include running in snow,
+Workouts of any duration qualify. For a workout recorded in segments, count the exercises
+together and sum the active time across unique segments. Outdoor examples include running in snow,
 skiing, snowboarding, skating and brisk walks of at least 10,000 steps. Indoor activities include
 gym workouts, swimming, home circuits, yoga and stretching. Participants submit a tracker or
 pedometer screenshot, an outdoor selfie or a short video from their workout.

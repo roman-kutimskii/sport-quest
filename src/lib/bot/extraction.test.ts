@@ -119,7 +119,7 @@ describe("buildSystemPrompt", () => {
   it("lists activities, marks closed bingo tasks and includes dates", () => {
     const p = buildSystemPrompt(ctx);
     expect(p).toContain('"run" — Бег');
-    expect(p).toContain("от 20 минут");
+    expect(p).toContain("тренировка любой длительности");
     expect(p).toContain("10 000 шагов");
     expect(p).toContain("outdoor_meters");
     expect(p).toContain("2026-12-04");

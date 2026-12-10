@@ -43,8 +43,7 @@ buttons **[decided]**:
 [ Да, бинго ]  [ ✏️ Исправить на сайте ]
 ```
 
-- **Activity** earns 1 ❄️ per active day. The winter rules require at least 20 minutes of
-  physical activity in one workout. When a tracker splits a workout into segments, sum the
+- **Activity** earns 1 ❄️ per active day. A completed workout of any duration qualifies. When a tracker splits a workout into segments, sum the
   active time across exercises and count duplicated entries once. A brisk walk qualifies from
   10,000 steps. The model can extract winter
   sports such as skiing, skating and snowboarding.
